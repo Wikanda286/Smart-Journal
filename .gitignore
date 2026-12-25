@@ -1,0 +1,15 @@
+# Rahasia lokal & hosting (WAJIB — jangan pernah di-commit!)
+config/config.local.php
+.env
+.env.*
+test_curl.php
+
+# File log & sementara
+*.log
+error_log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
