@@ -1,88 +1,88 @@
-<div class="container">
-    <div class="row mb-2">
-        <div class="col-md-6">
-            <button type="button" class="btn btn-secondary mb-2" data-bs-toggle="modal" data-bs-target="#modalTambah">
-                <i class="bi bi-plus-lg"></i> Tambah Article
-            </button>
-        </div>
-        <div class="col-md-6">
-            <div class="input-group">
-                <input type="text" id="search" class="form-control" placeholder="Cari Artikel...">
-                <span class="input-group-text">
-                    <i class="bi bi-search"></i>
-                </span>
-            </div>
-        </div>
+<div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
+    <div>
+        <button type="button" class="sj-btn sj-btn-accent" data-bs-toggle="modal" data-bs-target="#modalTambah">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Tulis jurnal</span>
+        </button>
     </div>
-    <div class="row">
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead class="table-dark">
-                    <tr>
-                        <th>No</th>
-                        <th class="w-25">Judul</th>
-                        <th class="w-50">Isi</th>
-                        <th class="w-25">Gambar</th>
-                        <th class="w-25">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="result">
-                </tbody>
-            </table>
-        </div>
 
-        <div class="modal fade" id="modalTambah" tabindex="-1" aria-labelledby="modalTambahLabel" aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h1 class="modal-title fs-5" id="modalTambahLabel">Tambah Article</h1>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <form method="post" action="" enctype="multipart/form-data">
-                        <div class="modal-body">
-                            <div class="mb-3">
-                                <label for="judul" class="form-label">Judul</label>
-                                <input type="text" class="form-control" name="judul" placeholder="Tuliskan Judul Artikel" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="isi" class="form-label">Isi</label>
-                                <textarea class="form-control" placeholder="Tuliskan Isi Artikel" name="isi" required></textarea>
-                            </div>
-                            <div class="mb-3">
-                                <label for="gambar" class="form-label">Gambar</label>
-                                <input type="file" class="form-control" name="gambar">
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                            <input type="submit" value="simpan" name="simpan" class="btn btn-primary">
-                        </div>
-                    </form>
-                </div>
+    <div style="width: 100%; max-width: 360px;">
+        <label for="search" class="sj-label">Cari artikel</label>
+        <input type="search" id="search" class="sj-input" placeholder="Ketik judul, isi, tanggal, atau penulis...">
+    </div>
+</div>
+
+<div id="result" class="d-flex flex-column gap-3" aria-live="polite">
+    <div class="sj-state-box">
+        <p class="mb-0 fw-semibold">Memuat daftar artikel...</p>
+    </div>
+</div>
+
+<!-- Modal Tambah Artikel -->
+<div class="modal fade sj-modal" id="modalTambah" tabindex="-1" aria-labelledby="modalTambahLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5 fw-bold mb-0" id="modalTambahLabel">Tulis Jurnal Baru</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup dialog"></button>
             </div>
+            <form method="post" action="" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="tambahJudul" class="sj-label">Judul</label>
+                        <input type="text" id="tambahJudul" class="sj-input" name="judul" placeholder="Tuliskan judul artikel" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="tambahIsi" class="sj-label">Isi Jurnal</label>
+                        <textarea id="tambahIsi" class="sj-textarea" placeholder="Ceritakan kegiatan atau catatan hari ini" name="isi" required></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label for="tambahGambar" class="sj-label">Gambar (opsional)</label>
+                        <input type="file" id="tambahGambar" class="sj-input" name="gambar" accept="image/*">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="sj-btn sj-btn-sage" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" name="simpan" value="simpan" class="sj-btn sj-btn-accent">Simpan jurnal</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
 
 <script>
     function loadData(keyword = '') {
+        $("#result").html('<div class="sj-state-box"><p class="mb-0 fw-semibold">Memuat daftar artikel...</p></div>');
         $.ajax({
             url: "article_search.php",
             type: "POST",
             data: {
                 keyword: keyword
             },
-            success: function(data) {
+            success: function (data) {
                 $("#result").html(data);
+            },
+            error: function () {
+                $("#result").html(
+                    '<div class="sj-state-box is-error" role="alert">' +
+                    '<h3 class="h5 fw-bold mb-2">Gagal memuat daftar artikel</h3>' +
+                    '<p class="mb-3">Permintaan ke server tidak berhasil. Periksa koneksi lokal Anda lalu coba lagi.</p>' +
+                    '<button type="button" class="sj-btn sj-btn-forest" onclick="loadData($(\'#search\').val())">Muat ulang</button>' +
+                    '</div>'
+                );
             }
         });
     }
 
     loadData();
 
-    $("#search").on("keyup", function() {
-        let keyword = $(this).val();
-        loadData(keyword);
+    let searchTimer = null;
+    $("#search").on("input", function () {
+        const keyword = $(this).val();
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+            loadData(keyword);
+        }, 180);
     });
 </script>
 
@@ -104,7 +104,7 @@ if (isset($_POST['simpan'])) {
             $gambar = $cek_upload['message'];
         } else {
             echo "<script>
-                alert('" . $cek_upload['message'] . "');
+                alert(" . json_encode($cek_upload['message']) . ");
                 document.location='admin.php?page=article';
             </script>";
             die;
