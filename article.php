@@ -14,7 +14,7 @@
 
 <div id="result" class="d-flex flex-column gap-3" aria-live="polite">
     <div class="sj-state-box">
-        <p class="mb-0 fw-semibold">Memuat daftar artikel...</p>
+        <p class="mb-0 fw-semibold">Memuat daftar artikel..</p>
     </div>
 </div>
 
