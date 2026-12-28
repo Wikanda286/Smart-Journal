@@ -2,6 +2,7 @@
 config/config.local.php
 .env
 .env.*
+!.env.example
 test_curl.php
 
 # File log & sementara
