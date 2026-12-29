@@ -6,78 +6,156 @@ if (!isset($_SESSION['username'])) {
     header("Location: login.php");
     exit;
 }
+
+$page = $_GET['page'] ?? 'dashboard';
+if ($page !== 'dashboard' && $page !== 'article') {
+    $page = 'dashboard';
+}
+
+$pageTitle = $page === 'article' ? 'Kelola Jurnal' : 'Dashboard';
+$usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="id">
 
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Daily Journal | Admin</title>
-    <link rel="icon" href="assets/images/logo.png" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= $pageTitle ?> | Admin Daily Journal</title>
+    <link rel="icon" href="assets/images/logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="assets/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="assets/css/style.css" rel="stylesheet">
     <script src="assets/js/jquery-3.7.1.min.js"></script>
-    <link rel="stylesheet" href="assets/bootstrap-icons/bootstrap-icons.min.css" />
-    <link href="assets/bootstrap/css/bootstrap.min.css" rel="stylesheet" />
+    <script>
+        (function () {
+            if (localStorage.getItem('sj-theme') === 'dark') {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        })();
+    </script>
 </head>
 
-<body class="min-vh-100 d-flex flex-column">
-    <nav class="navbar navbar-expand-sm bg-body-tertiary sticky-top bg-danger-subtle">
+<body class="sj-body min-vh-100 d-flex flex-column">
+    <a href="#main-content" class="sj-skip-link">Lewati ke konten admin</a>
+
+    <header class="sj-header-wrap">
         <div class="container">
-            <a class="navbar-brand" target="_blank" href=".">My Daily Journal</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarSupportedContent">
-                <ul class="navbar-nav ms-auto mb-2 mb-lg-0 text-dark">
-                    <li class="nav-item">
-                        <a class="nav-link" href="admin.php?page=dashboard">Dashboard</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="admin.php?page=article">Article</a>
-                    </li>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle text-danger fw-bold" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <?= $_SESSION['username'] ?>
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="logout.php">Logout</a></li>
-                        </ul>
-                    </li>
-                </ul>
-            </div>
+            <nav class="navbar navbar-expand-lg sj-navbar" aria-label="Navigasi admin">
+                <a class="sj-brand" href="admin.php?page=dashboard">
+                    <img src="assets/images/logo.png" alt="" width="32" height="32" class="sj-brand-logo" aria-hidden="true">
+                    <span>Daily Journal</span>
+                </a>
+
+                <div class="d-flex align-items-center gap-2 d-lg-none">
+                    <button type="button" class="sj-theme-btn sj-theme-toggle" aria-label="Ubah tema warna" aria-pressed="false">
+                        <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+                    </button>
+                    <button class="sj-menu-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#adminNav" aria-controls="adminNav" aria-expanded="false" aria-label="Buka menu navigasi admin">
+                        <i class="bi bi-list" aria-hidden="true"></i>
+                        <span>Menu</span>
+                    </button>
+                </div>
+
+                <div class="collapse navbar-collapse mt-3 mt-lg-0" id="adminNav">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-1">
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link<?= $page === 'dashboard' ? ' active' : '' ?>" href="admin.php?page=dashboard"<?= $page === 'dashboard' ? ' aria-current="page"' : '' ?>>Dashboard</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link<?= $page === 'article' ? ' active' : '' ?>" href="admin.php?page=article"<?= $page === 'article' ? ' aria-current="page"' : '' ?>>Kelola Jurnal</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link" href="index.php" target="_blank" rel="noopener noreferrer">Lihat Situs</a>
+                        </li>
+                        <li class="nav-item d-none d-lg-block ms-lg-1">
+                            <button type="button" class="sj-theme-btn sj-theme-toggle" aria-label="Ubah tema warna" aria-pressed="false">
+                                <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+                                <span class="sj-theme-label">Gelap</span>
+                            </button>
+                        </li>
+                        <li class="nav-item mt-2 mt-lg-0 ms-lg-1">
+                            <a class="sj-btn sj-btn-danger-soft w-100" href="logout.php" title="Keluar dari akun <?= $usernameSafe ?>">
+                                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                                <span>Keluar (<?= $usernameSafe ?>)</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <section id="content" class="p-5 flex-grow-1">
+    <section class="sj-page-banner">
         <div class="container">
-            <?php
-            if (isset($_GET['page'])) {
-                $page = $_GET['page'];
-            } else {
-                $page = "dashboard";
-            }
-
-            if ($page != "dashboard" && $page != "article") {
-                $page = "dashboard";
-            }
-
-            echo '<h4 class="lead display-6 pb-2 border-bottom border-danger-subtle">' . ucfirst($page) . '</h4>';
-            include($page . ".php");
-            ?>
+            <h1><?= $pageTitle ?></h1>
+            <p class="sj-section-lead mt-2 mb-0">
+                <?= $page === 'article'
+                    ? 'Tambah, perbarui, cari, atau hapus artikel jurnal harian Anda.'
+                    : 'Ringkasan catatan jurnal dan pintasan pengelolaan konten.' ?>
+            </p>
         </div>
     </section>
 
-    <footer class="text-center p-3 bg-danger-subtle">
-        <div>
-            <a href="https://www.instagram.com/wikandakk" target="_blank"><i class="bi bi-instagram h2 p-2 text-dark"></i></a>
-            <a href="https://wa.me/6281324126834" target="_blank"><i class="bi bi-whatsapp h2 p-2 text-dark"></i></a>
-            <a href="https://github.com/Wikanda286" target="_blank"><i class="bi bi-github h2 p-2 text-dark"></i></a>
+    <main id="main-content" class="flex-grow-1 sj-band-page sj-section-compact">
+        <div class="container">
+            <?php include($page . ".php"); ?>
         </div>
-        <div>Muhamad Wikanda Mulyono &copy; 2026</div>
+    </main>
+
+    <footer class="sj-footer">
+        <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex flex-wrap gap-2">
+                <a href="https://www.instagram.com/wikandakk" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                    <i class="bi bi-instagram" aria-hidden="true"></i>
+                    <span>Instagram</span>
+                </a>
+                <a href="https://wa.me/6281324126834" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                    <span>WhatsApp</span>
+                </a>
+                <a href="https://github.com/Wikanda286" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                    <i class="bi bi-github" aria-hidden="true"></i>
+                    <span>GitHub</span>
+                </a>
+            </div>
+            <p class="mb-0 small">&copy; 2026 Daily Journal. ituan ❤️</p>
+        </div>
     </footer>
 
-    <script src="assets/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/bootstrap/js/bootstrap.bundle.min.js" defer></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var themeButtons = document.querySelectorAll('.sj-theme-toggle');
+            function syncThemeUI() {
+                var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                themeButtons.forEach(function (btn) {
+                    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+                    var icon = btn.querySelector('i');
+                    var label = btn.querySelector('.sj-theme-label');
+                    if (icon) icon.className = isDark ? 'bi bi-brightness-high-fill' : 'bi bi-moon-stars-fill';
+                    if (label) label.textContent = isDark ? 'Terang' : 'Gelap';
+                });
+            }
+            syncThemeUI();
+            themeButtons.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                    if (isDark) {
+                        document.documentElement.removeAttribute('data-theme');
+                        localStorage.setItem('sj-theme', 'light');
+                    } else {
+                        document.documentElement.setAttribute('data-theme', 'dark');
+                        localStorage.setItem('sj-theme', 'dark');
+                    }
+                    syncThemeUI();
+                });
+            });
+        });
+    </script>
 </body>
 
 </html>
-

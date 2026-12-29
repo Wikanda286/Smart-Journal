@@ -5,18 +5,22 @@ if (session_status() === PHP_SESSION_NONE) {
 
 if (!isset($_SESSION['username'])) {
     http_response_code(401);
-    exit('<tr><td colspan="6">Sesi habis, silakan login kembali.</td></tr>');
+    exit('<div class="sj-state-box is-error" role="alert"><p class="mb-0 fw-semibold">Sesi habis, silakan login kembali.</p></div>');
 }
 
 include "koneksi.php";
 
-$e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-$keyword = is_string($_POST['keyword'] ?? null) ? $_POST['keyword'] : '';
+$e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$keyword = is_string($_POST['keyword'] ?? null) ? trim($_POST['keyword']) : '';
+
+// Cek dukungan kolom soft-delete agar tetap aman di skema DB lama maupun baru.
+$colCheck = $conn->query("SHOW COLUMNS FROM `article` LIKE 'deleted_at'");
+$hasDeletedAt = ($colCheck instanceof mysqli_result && $colCheck->num_rows > 0);
+$deletedFilter = $hasDeletedAt ? 'deleted_at IS NULL AND ' : '';
 
 $sql = "SELECT id, judul, isi, gambar, tanggal, username, mood, mood_word, ai_status, ai_error
         FROM article
-        WHERE deleted_at IS NULL
-          AND (judul LIKE ? OR isi LIKE ? OR tanggal LIKE ? OR username LIKE ?)
+        WHERE {$deletedFilter}(judul LIKE ? OR isi LIKE ? OR tanggal LIKE ? OR username LIKE ?)
         ORDER BY tanggal DESC";
 
 $stmt = $conn->prepare($sql);
@@ -31,27 +35,47 @@ while ($row = $hasil->fetch_assoc()) {
 }
 $stmt->close();
 
-// Ambil tag tiap artikel dari relasi many-to-many (tags / article_tags).
-$tagsByArticle = [];
-$tagStmt = $conn->prepare(
-    "SELECT t.name
-     FROM article_tags at
-     JOIN tags t ON t.id = at.tag_id
-     WHERE at.article_id = ?
-     ORDER BY t.name"
-);
-foreach ($articles as $article) {
-    $articleId = (int) $article['id'];
-    $tagStmt->bind_param("i", $articleId);
-    $tagStmt->execute();
-    $tagRows = $tagStmt->get_result();
-    $tags = [];
-    while ($tagRow = $tagRows->fetch_assoc()) {
-        $tags[] = (string) $tagRow['name'];
+if ($articles === []) {
+    if ($keyword !== '') {
+        echo '<div class="sj-state-box">';
+        echo '<h3 class="h5 fw-bold mb-2">Artikel tidak ditemukan</h3>';
+        echo '<p class="mb-0" style="color: var(--sj-ink-muted);">Tidak ada artikel yang cocok dengan kata kunci "' . $e($keyword) . '".</p>';
+        echo '</div>';
+    } else {
+        echo '<div class="sj-state-box">';
+        echo '<h3 class="h5 fw-bold mb-2">Belum ada artikel jurnal</h3>';
+        echo '<p class="mb-3" style="color: var(--sj-ink-muted);">Klik tombol "Tulis jurnal" di atas untuk menambahkan artikel pertama Anda.</p>';
+        echo '</div>';
     }
-    $tagsByArticle[$articleId] = $tags;
+    exit;
 }
-$tagStmt->close();
+
+// Ambil tag tiap artikel dari relasi many-to-many (tags / article_tags) jika tabel tersedia.
+$tagsByArticle = [];
+$hasTagsTable = ($conn->query("SHOW TABLES LIKE 'tags'")->num_rows > 0);
+$hasPivotTable = ($conn->query("SHOW TABLES LIKE 'article_tags'")->num_rows > 0);
+
+if ($hasTagsTable && $hasPivotTable) {
+    $tagStmt = $conn->prepare(
+        "SELECT t.name
+         FROM article_tags at
+         JOIN tags t ON t.id = at.tag_id
+         WHERE at.article_id = ?
+         ORDER BY t.name"
+    );
+    foreach ($articles as $article) {
+        $articleId = (int) $article['id'];
+        $tagStmt->bind_param("i", $articleId);
+        $tagStmt->execute();
+        $tagRows = $tagStmt->get_result();
+        $tags = [];
+        while ($tagRow = $tagRows->fetch_assoc()) {
+            $tags[] = (string) $tagRow['name'];
+        }
+        $tagsByArticle[$articleId] = $tags;
+    }
+    $tagStmt->close();
+}
 
 $statusBadges = [
     'belum'  => ['label' => 'Belum', 'class' => 'text-bg-secondary'],
@@ -68,148 +92,160 @@ $moodBadges = [
 
 $no = 1;
 foreach ($articles as $row):
-    $articleId = (int) $row['id'];
-    $tags = $tagsByArticle[$articleId] ?? [];
-    $aiStatus = (string) ($row['ai_status'] ?? 'belum');
+    $id = (int) $row['id'];
+    $judulSafe = $e($row['judul'] ?? '');
+    $isiSafe = $e($row['isi'] ?? '');
+    $tanggalSafe = $e($row['tanggal'] ?? '');
+    $userSafe = $e($row['username'] ?? 'Admin');
+    $gambarRaw = (string) ($row['gambar'] ?? '');
+    $gambarSafe = $e($gambarRaw);
+
+    $imgPath = '';
+    if ($gambarRaw !== '') {
+        if (file_exists('assets/images/' . $gambarRaw)) {
+            $imgPath = 'assets/images/' . $gambarRaw;
+        } elseif (file_exists('img/' . $gambarRaw)) {
+            $imgPath = 'img/' . $gambarRaw;
+        }
+    }
+
+    $tags = $tagsByArticle[$id] ?? [];
+    $aiStatus = strtolower(trim((string) ($row['ai_status'] ?? 'belum')));
     $statusBadge = $statusBadges[$aiStatus] ?? $statusBadges['belum'];
-    $mood = (string) ($row['mood'] ?? '');
+    $mood = strtolower(trim((string) ($row['mood'] ?? '')));
     $moodBadge = $moodBadges[$mood] ?? null;
     $moodWord = (string) ($row['mood_word'] ?? '');
     $aiError = (string) ($row['ai_error'] ?? '');
 ?>
-    <tr data-article-id="<?= $articleId ?>"
-        data-judul="<?= $e($row['judul']) ?>"
+    <article class="sj-admin-row flex-wrap flex-lg-nowrap"
+        data-article-id="<?= $id ?>"
+        data-judul="<?= $judulSafe ?>"
         data-tags="<?= $e(implode(', ', $tags)) ?>"
         data-mood="<?= $e($mood) ?>"
         data-mood-word="<?= $e($moodWord) ?>">
-        <td><?= $no++ ?></td>
-        <td>
-            <strong><?= $e($row["judul"]) ?></strong>
-            <br>pada : <?= $e($row["tanggal"]) ?>
-            <br>oleh : <?= $e($row["username"]) ?>
-        </td>
-        <td><?= $e($row["isi"]) ?></td>
-        <td>
-            <?php
-            if (($row["gambar"] ?? '') != '') {
-                if (file_exists('assets/images/' . $row["gambar"])) {
-                    echo '<img src="assets/images/' . $e($row["gambar"]) . '" class="img-fluid" alt="Gambar Artikel">';
-                } elseif (file_exists('img/' . $row["gambar"])) {
-                    echo '<img src="img/' . $e($row["gambar"]) . '" class="img-fluid" alt="Gambar Artikel">';
-                }
-            }
-            ?>
-        </td>
-        <td>
-            <?php if (!empty($tags)): ?>
-                <div class="mb-1">
-                    <?php foreach ($tags as $tag): ?>
-                        <span class="badge rounded-pill text-bg-light border text-dark me-1 mb-1">#<?= $e($tag) ?></span>
-                    <?php endforeach; ?>
-                </div>
-            <?php else: ?>
-                <div class="text-muted small mb-1">Belum ada tag</div>
-            <?php endif; ?>
-
-            <?php if ($moodBadge !== null): ?>
-                <span class="badge rounded-pill <?= $moodBadge['class'] ?> me-1"><?= $moodBadge['label'] ?></span>
-                <?php if ($moodWord != ''): ?>
-                    <span class="small text-muted"><?= $e($moodWord) ?></span>
-                <?php endif; ?>
-            <?php else: ?>
-                <span class="badge rounded-pill text-bg-light border text-muted">Mood: -</span>
-            <?php endif; ?>
-
-            <div class="mt-1">
-                <span class="badge rounded-pill <?= $statusBadge['class'] ?>">AI: <?= $statusBadge['label'] ?></span>
+        <?php if ($imgPath !== ''): ?>
+            <img src="<?= $e($imgPath) ?>" width="72" height="54" class="sj-admin-thumb" loading="lazy" alt="Thumbnail <?= $judulSafe ?>">
+        <?php else: ?>
+            <div class="sj-admin-thumb d-flex align-items-center justify-content-center fw-bold small" style="color: #17261f;" aria-hidden="true">
+                #<?= $no ?>
             </div>
-            <?php if ($aiError != ''): ?>
+        <?php endif; ?>
+
+        <div class="sj-admin-info">
+            <h3 class="sj-admin-title"><?= $judulSafe ?></h3>
+            <p class="sj-admin-meta">
+                <?= $tanggalSafe ?> &middot; oleh <?= $userSafe ?>
+            </p>
+            <p class="mb-2 mt-1 small" style="color: var(--sj-ink-primary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                <?= $isiSafe ?>
+            </p>
+
+            <div class="d-flex flex-wrap align-items-center gap-1">
+                <span class="badge rounded-pill <?= $statusBadge['class'] ?>">AI: <?= $statusBadge['label'] ?></span>
+
+                <?php if ($moodBadge !== null): ?>
+                    <span class="badge rounded-pill <?= $moodBadge['class'] ?>">
+                        <?= $moodBadge['label'] ?><?= $moodWord !== '' ? ': ' . $e($moodWord) : '' ?>
+                    </span>
+                <?php else: ?>
+                    <span class="badge rounded-pill text-bg-light border text-muted">Mood: -</span>
+                <?php endif; ?>
+
+                <?php if (!empty($tags)): ?>
+                    <?php foreach ($tags as $tag): ?>
+                        <span class="badge rounded-pill text-bg-light border text-dark">#<?= $e($tag) ?></span>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <span class="small ms-1" style="color: var(--sj-ink-muted);">Belum ada tag</span>
+                <?php endif; ?>
+            </div>
+
+            <?php if ($aiError !== ''): ?>
                 <div class="small text-danger mt-1"><?= $e($aiError) ?></div>
             <?php endif; ?>
-        </td>
-        <td>
-            <a href="#" title="edit" class="badge rounded-pill text-bg-success" data-bs-toggle="modal" data-bs-target="#modalEdit<?= $articleId ?>"><i class="bi bi-pencil"></i></a>
-            <a href="#" title="delete" class="badge rounded-pill text-bg-danger" data-bs-toggle="modal" data-bs-target="#modalHapus<?= $articleId ?>"><i class="bi bi-x-circle"></i></a>
+        </div>
 
-            <div class="mt-1 d-flex flex-wrap gap-1">
-                <button type="button" class="btn btn-sm btn-outline-primary btn-analyze-ai" data-action="analyze" data-article-id="<?= $articleId ?>">
-                    <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-                    <span class="btn-label">Analisis AI</span>
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary btn-manual-ai" data-action="manual" data-article-id="<?= $articleId ?>" title="Isi tag dan mood secara manual">
-                    <i class="bi bi-pencil-square"></i> Manual
-                </button>
-            </div>
+        <div class="sj-admin-actions flex-wrap justify-content-lg-end">
+            <button type="button" class="sj-btn sj-btn-forest btn-analyze-ai" data-action="analyze" data-article-id="<?= $id ?>" aria-label="Analisis AI untuk artikel <?= $judulSafe ?>">
+                <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                <span class="btn-label">Analisis AI</span>
+            </button>
+            <button type="button" class="sj-btn sj-btn-sage btn-manual-ai" data-action="manual" data-article-id="<?= $id ?>" title="Isi tag dan mood secara manual" aria-label="Input manual tag dan mood untuk <?= $judulSafe ?>">
+                Manual
+            </button>
+            <button type="button" class="sj-btn sj-btn-surface" data-bs-toggle="modal" data-bs-target="#modalEdit<?= $id ?>" aria-label="Edit artikel <?= $judulSafe ?>">
+                Edit
+            </button>
+            <button type="button" class="sj-btn sj-btn-danger-soft" data-bs-toggle="modal" data-bs-target="#modalHapus<?= $id ?>" aria-label="Hapus artikel <?= $judulSafe ?>">
+                Hapus
+            </button>
+        </div>
+    </article>
 
-            <div class="modal fade" id="modalEdit<?= $articleId ?>" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="modalEditLabel<?= $articleId ?>" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h1 class="modal-title fs-5" id="modalEditLabel<?= $articleId ?>">Edit Article</h1>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <form method="post" action="" enctype="multipart/form-data">
-                            <div class="modal-body">
-                                <div class="mb-3">
-                                    <label for="judul" class="form-label">Judul</label>
-                                    <input type="hidden" name="id" value="<?= $articleId ?>">
-                                    <input type="text" class="form-control" name="judul" placeholder="Tuliskan Judul Artikel" value="<?= $e($row["judul"]) ?>" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="isi" class="form-label">Isi</label>
-                                    <textarea class="form-control" placeholder="Tuliskan Isi Artikel" name="isi" required><?= $e($row["isi"]) ?></textarea>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="gambar" class="form-label">Ganti Gambar</label>
-                                    <input type="file" class="form-control" name="gambar">
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">Gambar Lama</label>
-                                    <?php
-                                    if (($row["gambar"] ?? '') != '') {
-                                        if (file_exists('assets/images/' . $row["gambar"])) {
-                                            echo '<br><img src="assets/images/' . $e($row["gambar"]) . '" class="img-fluid" alt="Gambar Artikel">';
-                                        } elseif (file_exists('img/' . $row["gambar"])) {
-                                            echo '<br><img src="img/' . $e($row["gambar"]) . '" class="img-fluid" alt="Gambar Artikel">';
-                                        }
-                                    }
-                                    ?>
-                                    <input type="hidden" name="gambar_lama" value="<?= $e($row["gambar"]) ?>">
-                                </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                                <input type="submit" value="simpan" name="simpan" class="btn btn-primary">
-                            </div>
-                        </form>
-                    </div>
+    <!-- Modal Edit -->
+    <div class="modal fade sj-modal" id="modalEdit<?= $id ?>" tabindex="-1" aria-labelledby="modalEditLabel<?= $id ?>" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold mb-0" id="modalEditLabel<?= $id ?>">Edit Artikel</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup dialog"></button>
                 </div>
-            </div>
+                <form method="post" action="" enctype="multipart/form-data">
+                    <div class="modal-body">
+                        <input type="hidden" name="id" value="<?= $id ?>">
+                        <input type="hidden" name="gambar_lama" value="<?= $gambarSafe ?>">
 
-            <div class="modal fade" id="modalHapus<?= $articleId ?>" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="modalHapusLabel<?= $articleId ?>" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h1 class="modal-title fs-5" id="modalHapusLabel<?= $articleId ?>">Konfirmasi Hapus Article</h1>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <div class="mb-3">
+                            <label for="editJudul<?= $id ?>" class="sj-label">Judul</label>
+                            <input type="text" id="editJudul<?= $id ?>" class="sj-input" name="judul" placeholder="Tuliskan judul artikel" value="<?= $judulSafe ?>" required>
                         </div>
-                        <form method="post" action="" enctype="multipart/form-data">
-                            <div class="modal-body">
-                                <div class="mb-3">
-                                    <label class="form-label">Yakin akan menghapus artikel "<strong><?= $e($row["judul"]) ?></strong>"?</label>
-                                    <input type="hidden" name="id" value="<?= $articleId ?>">
-                                    <input type="hidden" name="gambar" value="<?= $e($row["gambar"]) ?>">
-                                </div>
+                        <div class="mb-3">
+                            <label for="editIsi<?= $id ?>" class="sj-label">Isi Jurnal</label>
+                            <textarea id="editIsi<?= $id ?>" class="sj-textarea" placeholder="Tuliskan isi artikel" name="isi" required><?= $isiSafe ?></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editGambar<?= $id ?>" class="sj-label">Ganti Gambar (opsional)</label>
+                            <input type="file" id="editGambar<?= $id ?>" class="sj-input" name="gambar" accept="image/*">
+                        </div>
+                        <?php if ($imgPath !== ''): ?>
+                            <div class="mb-2">
+                                <span class="sj-label">Gambar Saat Ini</span>
+                                <img src="<?= $e($imgPath) ?>" width="240" height="150" class="rounded-4 mt-1" style="max-height: 150px; width: auto; object-fit: cover;" alt="Gambar saat ini untuk <?= $judulSafe ?>">
                             </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">batal</button>
-                                <input type="submit" value="hapus" name="hapus" class="btn btn-primary">
-                            </div>
-                        </form>
+                        <?php endif; ?>
                     </div>
-                </div>
+                    <div class="modal-footer">
+                        <button type="button" class="sj-btn sj-btn-sage" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" name="simpan" value="simpan" class="sj-btn sj-btn-accent">Simpan perubahan</button>
+                    </div>
+                </form>
             </div>
-        </td>
-    </tr>
+        </div>
+    </div>
+
+    <!-- Modal Hapus -->
+    <div class="modal fade sj-modal" id="modalHapus<?= $id ?>" tabindex="-1" aria-labelledby="modalHapusLabel<?= $id ?>" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold mb-0" id="modalHapusLabel<?= $id ?>">Konfirmasi Hapus Artikel</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup dialog"></button>
+                </div>
+                <form method="post" action="">
+                    <div class="modal-body">
+                        <p class="mb-0">Yakin akan menghapus artikel <strong><?= $judulSafe ?></strong>? Tindakan ini tidak dapat dibatalkan.</p>
+                        <input type="hidden" name="id" value="<?= $id ?>">
+                        <input type="hidden" name="gambar" value="<?= $gambarSafe ?>">
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="sj-btn sj-btn-sage" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" name="hapus" value="hapus" class="sj-btn sj-btn-accent">Ya, hapus</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 <?php
+    $no++;
 endforeach;
+?>

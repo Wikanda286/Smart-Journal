@@ -1,128 +1,115 @@
-<div class="container">
-    <div class="row mb-2">
-        <div class="col-md-6">
-            <button type="button" class="btn btn-secondary mb-2" data-bs-toggle="modal" data-bs-target="#modalTambah">
-                <i class="bi bi-plus-lg"></i> Tambah Article
-            </button>
-        </div>
-        <div class="col-md-6">
-            <div class="input-group">
-                <input type="text" id="search" class="form-control" placeholder="Cari Artikel...">
-                <span class="input-group-text">
-                    <i class="bi bi-search"></i>
-                </span>
+<div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
+    <div>
+        <button type="button" class="sj-btn sj-btn-accent" data-bs-toggle="modal" data-bs-target="#modalTambah">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Tulis jurnal</span>
+        </button>
+    </div>
+
+    <div style="width: 100%; max-width: 360px;">
+        <label for="search" class="sj-label">Cari artikel</label>
+        <input type="search" id="search" class="sj-input" placeholder="Ketik judul, isi, tanggal, atau penulis...">
+    </div>
+</div>
+
+<div id="aiAlertContainer" class="mb-3" aria-live="polite"></div>
+
+<div id="result" class="d-flex flex-column gap-3" aria-live="polite">
+    <div class="sj-state-box">
+        <p class="mb-0 fw-semibold">Memuat daftar artikel...</p>
+    </div>
+</div>
+
+<!-- Modal Tambah Artikel -->
+<div class="modal fade sj-modal" id="modalTambah" tabindex="-1" aria-labelledby="modalTambahLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5 fw-bold mb-0" id="modalTambahLabel">Tulis Jurnal Baru</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup dialog"></button>
             </div>
+            <form method="post" action="" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="tambahJudul" class="sj-label">Judul</label>
+                        <input type="text" id="tambahJudul" class="sj-input" name="judul" placeholder="Tuliskan judul artikel" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="tambahIsi" class="sj-label">Isi Jurnal</label>
+                        <textarea id="tambahIsi" class="sj-textarea" placeholder="Ceritakan kegiatan atau catatan hari ini" name="isi" required></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label for="tambahGambar" class="sj-label">Gambar (opsional)</label>
+                        <input type="file" id="tambahGambar" class="sj-input" name="gambar" accept="image/*">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="sj-btn sj-btn-sage" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" name="simpan" value="simpan" class="sj-btn sj-btn-accent">Simpan jurnal</button>
+                </div>
+            </form>
         </div>
     </div>
-    <div id="aiAlertContainer" aria-live="polite"></div>
-    <div class="row">
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead class="table-dark">
-                    <tr>
-                        <th>No</th>
-                        <th class="w-25">Judul</th>
-                        <th class="w-50">Isi</th>
-                        <th class="w-25">Gambar</th>
-                        <th class="w-25">Tag &amp; Mood / Status AI</th>
-                        <th class="w-25">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="result">
-                </tbody>
-            </table>
-        </div>
+</div>
 
-        <div class="modal fade" id="modalTambah" tabindex="-1" aria-labelledby="modalTambahLabel" aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h1 class="modal-title fs-5" id="modalTambahLabel">Tambah Article</h1>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <form method="post" action="" enctype="multipart/form-data">
-                        <div class="modal-body">
-                            <div class="mb-3">
-                                <label for="judul" class="form-label">Judul</label>
-                                <input type="text" class="form-control" name="judul" placeholder="Tuliskan Judul Artikel" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="isi" class="form-label">Isi</label>
-                                <textarea class="form-control" placeholder="Tuliskan Isi Artikel" name="isi" required></textarea>
-                            </div>
-                            <div class="mb-3">
-                                <label for="gambar" class="form-label">Gambar</label>
-                                <input type="file" class="form-control" name="gambar">
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                            <input type="submit" value="simpan" name="simpan" class="btn btn-primary">
-                        </div>
-                    </form>
-                </div>
+<!-- Modal Input Manual Tag & Mood (Fallback AI) -->
+<div class="modal fade sj-modal" id="modalManualAI" tabindex="-1" aria-labelledby="modalManualAILabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5 fw-bold mb-0" id="modalManualAILabel">Input Manual Tag &amp; Mood</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup dialog"></button>
             </div>
-        </div>
-
-        <div class="modal fade" id="modalManualAI" tabindex="-1" aria-labelledby="modalManualAILabel" aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h1 class="modal-title fs-5" id="modalManualAILabel">Input Manual Tag &amp; Mood</h1>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            <form id="formManualAI" novalidate>
+                <div class="modal-body">
+                    <div id="manualAlertContainer" class="mb-3" aria-live="polite"></div>
+                    <input type="hidden" name="article_id" id="manualArticleId">
+                    <p class="small mb-3" style="color: var(--sj-ink-muted);">Artikel: <strong id="manualArticleJudul" style="color: var(--sj-ink-primary);"></strong></p>
+                    <div class="mb-3">
+                        <label for="manualTags" class="sj-label">Tag (1&ndash;5 tag, dipisah koma)</label>
+                        <input type="text" class="sj-input" id="manualTags" name="tags" placeholder="kuliah, pemrograman, database" required>
+                        <div class="form-text">Contoh: kuliah, pemrograman, database</div>
                     </div>
-                    <form id="formManualAI" novalidate>
-                        <div class="modal-body">
-                            <div id="manualAlertContainer" aria-live="polite"></div>
-                            <input type="hidden" name="article_id" id="manualArticleId">
-                            <p class="small text-muted mb-3">Artikel: <strong id="manualArticleJudul"></strong></p>
-                            <div class="mb-3">
-                                <label for="manualTags" class="form-label">Tag (1&ndash;5 tag, dipisah koma)</label>
-                                <input type="text" class="form-control" id="manualTags" name="tags" placeholder="kuliah, pemrograman, database" required>
-                                <div class="form-text">Contoh: kuliah, pemrograman, database</div>
-                            </div>
-                            <div class="mb-3">
-                                <label for="manualMood" class="form-label">Mood</label>
-                                <select class="form-select" id="manualMood" name="mood" required>
-                                    <option value="">-- Pilih Mood --</option>
-                                    <option value="positif">positif</option>
-                                    <option value="netral">netral</option>
-                                    <option value="negatif">negatif</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="manualMoodWord" class="form-label">Kata Suasana (mood_word, 1 kata)</label>
-                                <input type="text" class="form-control" id="manualMoodWord" name="mood_word" placeholder="semangat" pattern="\S+" maxlength="50" required>
-                                <div class="form-text">Satu kata tanpa spasi, misalnya: semangat, tenang, lelah.</div>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-primary" id="manualSubmitBtn">
-                                <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
-                                <span class="btn-label">Simpan Manual</span>
-                            </button>
-                        </div>
-                    </form>
+                    <div class="mb-3">
+                        <label for="manualMood" class="sj-label">Mood</label>
+                        <select class="sj-input form-select" id="manualMood" name="mood" required>
+                            <option value="">-- Pilih Mood --</option>
+                            <option value="positif">positif</option>
+                            <option value="netral">netral</option>
+                            <option value="negatif">negatif</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label for="manualMoodWord" class="sj-label">Kata Suasana (mood_word, 1 kata)</label>
+                        <input type="text" class="sj-input" id="manualMoodWord" name="mood_word" placeholder="semangat" pattern="\S+" maxlength="50" required>
+                        <div class="form-text">Satu kata tanpa spasi, misalnya: semangat, tenang, lelah.</div>
+                    </div>
                 </div>
-            </div>
+                <div class="modal-footer">
+                    <button type="button" class="sj-btn sj-btn-sage" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="sj-btn sj-btn-accent" id="manualSubmitBtn">
+                        <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                        <span class="btn-label">Simpan Manual</span>
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
 
 <script>
     function showAiAlert(type, message) {
-        var $alert = $('<div class="alert alert-dismissible fade show" role="alert"></div>')
+        var $alert = $('<div class="alert alert-dismissible fade show mb-0" role="alert"></div>')
             .addClass(type === 'success' ? 'alert-success' : 'alert-danger');
         $('<span></span>').text(message).appendTo($alert);
-        $('<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>').appendTo($alert);
+        $('<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup notifikasi"></button>').appendTo($alert);
         $('#aiAlertContainer').empty().append($alert);
     }
 
     function showManualAlert(message) {
-        var $alert = $('<div class="alert alert-danger alert-dismissible fade show" role="alert"></div>');
+        var $alert = $('<div class="alert alert-danger alert-dismissible fade show mb-0" role="alert"></div>');
         $('<span></span>').text(message).appendTo($alert);
-        $('<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>').appendTo($alert);
+        $('<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup notifikasi"></button>').appendTo($alert);
         $('#manualAlertContainer').empty().append($alert);
     }
 
@@ -133,12 +120,12 @@
     }
 
     function getRowContext(articleId) {
-        var $row = $('#result tr[data-article-id="' + articleId + '"]').first();
+        var $row = $('#result .sj-admin-row[data-article-id="' + articleId + '"]').first();
         return {
-            judul: $row.data('judul') || '',
-            tags: $row.data('tags') || '',
-            mood: $row.data('mood') || '',
-            moodWord: $row.data('mood-word') || ''
+            judul: $row.attr('data-judul') || '',
+            tags: $row.attr('data-tags') || '',
+            mood: $row.attr('data-mood') || '',
+            moodWord: $row.attr('data-mood-word') || ''
         };
     }
 
@@ -158,24 +145,33 @@
     }
 
     function loadData(keyword = '', onDone) {
+        $("#result").html('<div class="sj-state-box"><p class="mb-0 fw-semibold">Memuat daftar artikel...</p></div>');
         $.ajax({
             url: "article_search.php",
             type: "POST",
             data: {
                 keyword: keyword
             },
-            success: function(data) {
+            success: function (data) {
                 $("#result").html(data);
                 if (typeof onDone === 'function') {
                     onDone();
                 }
             },
-            error: function(xhr) {
+            error: function (xhr) {
                 var message = (xhr && xhr.responseJSON && xhr.responseJSON.message)
-                    || (xhr && xhr.status === 401 ? 'Sesi admin berakhir. Silakan login kembali.' : 'Gagal memuat daftar artikel.');
+                    || (xhr && xhr.status === 401
+                        ? 'Sesi admin berakhir. Silakan login kembali.'
+                        : 'Permintaan ke server tidak berhasil. Periksa koneksi Anda lalu coba lagi.');
                 showAiAlert('danger', message);
-                var $cell = $('<td colspan="6" class="text-danger"></td>').text('Gagal memuat daftar artikel.');
-                $('#result').empty().append($('<tr></tr>').append($cell));
+
+                var $box = $('<div class="sj-state-box is-error" role="alert"></div>');
+                $('<h3 class="h5 fw-bold mb-2">Gagal memuat daftar artikel</h3>').appendTo($box);
+                $('<p class="mb-3"></p>').text(message).appendTo($box);
+                $('<button type="button" class="sj-btn sj-btn-forest">Muat ulang</button>')
+                    .on('click', function () { loadData($('#search').val()); })
+                    .appendTo($box);
+                $('#result').empty().append($box);
             }
         });
     }
@@ -198,7 +194,7 @@
             || (xhr && (xhr.status === 502 || xhr.status === 503));
         var previousContext = getRowContext(articleId);
 
-        loadData($('#search').val(), function() {
+        loadData($('#search').val(), function () {
             if (shouldOfferManual) {
                 var freshContext = getRowContext(articleId);
                 openManualModal(articleId, freshContext.judul ? freshContext : previousContext);
@@ -206,14 +202,19 @@
         });
     }
 
-    $(function() {
+    $(function () {
         loadData();
 
-        $('#search').on('keyup', function() {
-            loadData($(this).val());
+        var searchTimer = null;
+        $('#search').on('input', function () {
+            var keyword = $(this).val();
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function () {
+                loadData(keyword);
+            }, 180);
         });
 
-        $(document).on('click', '.btn-analyze-ai', function() {
+        $(document).on('click', '.btn-analyze-ai', function () {
             var $btn = $(this);
             if ($btn.prop('disabled')) {
                 return;
@@ -230,7 +231,7 @@
                     action: 'analyze',
                     article_id: articleId
                 },
-                success: function(res) {
+                success: function (res) {
                     setButtonLoading($btn, false, 'Menganalisis...', 'Analisis AI');
                     if (res && res.ok === false) {
                         handleAnalyzeError({ status: 200, responseJSON: res }, 'error', articleId);
@@ -239,26 +240,26 @@
                     showAiAlert('success', (res && res.message) || 'Analisis AI berhasil disimpan.');
                     loadData($('#search').val());
                 },
-                error: function(xhr, status) {
+                error: function (xhr, status) {
                     setButtonLoading($btn, false, 'Menganalisis...', 'Analisis AI');
                     handleAnalyzeError(xhr, status, articleId);
                 }
             });
         });
 
-        $(document).on('click', '.btn-manual-ai', function() {
+        $(document).on('click', '.btn-manual-ai', function () {
             openManualModal($(this).data('article-id'));
         });
 
-        $('#formManualAI').on('submit', function(e) {
+        $('#formManualAI').on('submit', function (e) {
             e.preventDefault();
             $('#manualAlertContainer').empty();
 
             var articleId = $('#manualArticleId').val();
             var tagsRaw = $('#manualTags').val() || '';
             var tags = tagsRaw.split(',')
-                .map(function(tag) { return $.trim(tag); })
-                .filter(function(tag) { return tag !== ''; });
+                .map(function (tag) { return $.trim(tag); })
+                .filter(function (tag) { return tag !== ''; });
             var mood = $('#manualMood').val();
             var moodWord = $.trim($('#manualMoodWord').val() || '');
 
@@ -290,7 +291,7 @@
                     mood: mood,
                     mood_word: moodWord
                 },
-                success: function(res) {
+                success: function (res) {
                     setButtonLoading($submitBtn, false, 'Menyimpan...', 'Simpan Manual');
                     var modalEl = document.getElementById('modalManualAI');
                     if (modalEl && window.bootstrap) {
@@ -302,7 +303,7 @@
                     showAiAlert('success', (res && res.message) || 'Tag dan mood manual berhasil disimpan.');
                     loadData($('#search').val());
                 },
-                error: function(xhr) {
+                error: function (xhr) {
                     setButtonLoading($submitBtn, false, 'Menyimpan...', 'Simpan Manual');
                     var payload = xhr && xhr.responseJSON;
                     var message = (payload && payload.message) || '';
@@ -336,7 +337,7 @@ if (isset($_POST['simpan'])) {
             $gambar = $cek_upload['message'];
         } else {
             echo "<script>
-                alert('" . $cek_upload['message'] . "');
+                alert(" . json_encode($cek_upload['message']) . ");
                 document.location='admin.php?page=article';
             </script>";
             die;

@@ -1,463 +1,1089 @@
 <?php
 include "koneksi.php";
+
+function sjEscape(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+}
+
+function sjTableExists(mysqli $conn, string $table): bool
+{
+    $escaped = $conn->real_escape_string($table);
+    $res = $conn->query("SHOW TABLES LIKE '{$escaped}'");
+    return $res instanceof mysqli_result && $res->num_rows > 0;
+}
+
+function sjColumnExists(mysqli $conn, string $table, string $column): bool
+{
+    $t = $conn->real_escape_string($table);
+    $c = $conn->real_escape_string($column);
+    $res = $conn->query("SHOW COLUMNS FROM `{$t}` LIKE '{$c}'");
+    return $res instanceof mysqli_result && $res->num_rows > 0;
+}
+
+$dbError = '';
+$articles = [];
+$allTags = [];
+$articleTagsMap = [];
+
+try {
+    if (!sjTableExists($conn, 'article')) {
+        $dbError = 'Tabel article belum tersedia di database. Import database.sql atau buat tabel article terlebih dahulu.';
+    } else {
+        $hasDeletedAt = sjColumnExists($conn, 'article', 'deleted_at');
+        $whereClause = $hasDeletedAt ? 'WHERE deleted_at IS NULL' : '';
+        $sql = "SELECT * FROM article {$whereClause} ORDER BY tanggal DESC";
+        $hasil = $conn->query($sql);
+
+        if ($hasil instanceof mysqli_result) {
+            while ($row = $hasil->fetch_assoc()) {
+                $articles[] = $row;
+            }
+        }
+
+        if (sjTableExists($conn, 'tags') && sjTableExists($conn, 'article_tags')) {
+            $tagSql = "SELECT at.article_id, t.name
+                       FROM article_tags at
+                       INNER JOIN tags t ON t.id = at.tag_id
+                       ORDER BY t.name ASC";
+            $tagRes = $conn->query($tagSql);
+            if ($tagRes instanceof mysqli_result) {
+                while ($tRow = $tagRes->fetch_assoc()) {
+                    $aid = (int) $tRow['article_id'];
+                    $tName = trim((string) $tRow['name']);
+                    if ($tName !== '') {
+                        $articleTagsMap[$aid][] = $tName;
+                        $allTags[$tName] = true;
+                    }
+                }
+            }
+        }
+    }
+} catch (Throwable $e) {
+    $dbError = 'Data artikel sedang tidak dapat dimuat dari database. Periksa koneksi server lalu muat ulang halaman.';
+}
+
+// Data galeri: baca tabel gallery jika tersedia dan terisi, jika tidak pakai aset sertifikat yang ada.
+$galleryItems = [];
+try {
+    if (sjTableExists($conn, 'gallery')) {
+        $galWhere = sjColumnExists($conn, 'gallery', 'deleted_at') ? 'WHERE deleted_at IS NULL' : '';
+        $galRes = $conn->query("SELECT * FROM gallery {$galWhere} ORDER BY id DESC");
+        if ($galRes instanceof mysqli_result) {
+            while ($gRow = $galRes->fetch_assoc()) {
+                $file = trim((string) ($gRow['gambar'] ?? ''));
+                if ($file !== '') {
+                    $path = file_exists('assets/images/' . $file) ? 'assets/images/' . $file : 'img/' . $file;
+                    $galleryItems[] = [
+                        'src'     => $path,
+                        'caption' => trim((string) ($gRow['alt_text'] ?? $gRow['deskripsi'] ?? $gRow['judul'] ?? 'Dokumentasi Galeri')),
+                        'alt'     => trim((string) ($gRow['alt_text'] ?? $gRow['judul'] ?? 'Foto galeri Smart Journal')),
+                    ];
+                }
+            }
+        }
+    }
+} catch (Throwable $e) {
+    // Fallback aman ke galeri bawaan proyek.
+}
+
+if ($galleryItems === []) {
+    $galleryItems = [
+        ['src' => 'assets/images/sertif1.jpeg', 'caption' => 'Arsip Sertifikat 1', 'alt' => 'Sertifikat kegiatan dan pencapaian 1'],
+        ['src' => 'assets/images/sertif2.jpeg', 'caption' => 'Arsip Sertifikat 2', 'alt' => 'Sertifikat kegiatan dan pencapaian 2'],
+        ['src' => 'assets/images/sertif3.jpeg', 'caption' => 'Arsip Sertifikat 3', 'alt' => 'Sertifikat kegiatan dan pencapaian 3'],
+        ['src' => 'assets/images/sertif4.jpeg', 'caption' => 'Arsip Sertifikat 4', 'alt' => 'Sertifikat kegiatan dan pencapaian 4'],
+        ['src' => 'assets/images/sertif5.jpeg', 'caption' => 'Arsip Sertifikat 5', 'alt' => 'Sertifikat kegiatan dan pencapaian 5'],
+    ];
+}
+
+// Kalender mood bulan berjalan berdasarkan data artikel nyata.
+$bulanNama = [
+    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+    5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+    9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+];
+$nowMonth = (int) date('n');
+$nowYear  = (int) date('Y');
+$todayDay = (int) date('j');
+$daysInMonth = (int) date('t', mktime(0, 0, 0, $nowMonth, 1, $nowYear));
+$firstWeekday = (int) date('w', mktime(0, 0, 0, $nowMonth, 1, $nowYear)); // 0=Min..6=Sab
+
+$moodByDay = [];
+$monthCount = 0;
+$moodCounts = ['positif' => 0, 'netral' => 0, 'negatif' => 0];
+
+foreach ($articles as $art) {
+    $ts = strtotime((string) ($art['tanggal'] ?? ''));
+    if ($ts !== false && (int) date('n', $ts) === $nowMonth && (int) date('Y', $ts) === $nowYear) {
+        $monthCount++;
+        $dayNum = (int) date('j', $ts);
+        $moodVal = strtolower(trim((string) ($art['mood'] ?? '')));
+        if (!in_array($moodVal, ['positif', 'netral', 'negatif'], true)) {
+            $moodVal = 'netral';
+        }
+        $moodCounts[$moodVal]++;
+        if (!isset($moodByDay[$dayNum])) {
+            $moodByDay[$dayNum] = [
+                'mood'  => $moodVal,
+                'judul' => (string) ($art['judul'] ?? ''),
+            ];
+        }
+    }
+}
+
+$scheduleDays = [
+    [
+        'hari'  => 'Senin',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Logika Informatika', 'detail' => '07.00 - 09.30 | Ruang H.3.8'],
+            ['matkul' => 'Probabilitas dan Statistik', 'detail' => '09.30 - 12.00 | Ruang H.4.1'],
+            ['matkul' => 'Basis Data', 'detail' => '16.20 - 18.00 | Ruang H.4.9'],
+        ],
+    ],
+    [
+        'hari'  => 'Selasa',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Pemrograman Berbasis Web', 'detail' => '14.10 - 15.50 | Ruang H.7.1'],
+        ],
+    ],
+    [
+        'hari'  => 'Rabu',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Rekayasa Perangkat Lunak', 'detail' => '09.30 - 12.00 | Ruang H.5.10'],
+            ['matkul' => 'Kriptografi', 'detail' => '12.30 - 15.00 | Kulino'],
+        ],
+    ],
+    [
+        'hari'  => 'Kamis',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Basis Data', 'detail' => '08.40 - 10.20 | Ruang H.7.1'],
+            ['matkul' => 'Sistem Operasi', 'detail' => '12.30 - 15.00 | Ruang H.3.1'],
+        ],
+    ],
+    [
+        'hari'  => 'Jumat',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Penambangan Data', 'detail' => '09.30 - 12.00 | Kulino'],
+        ],
+    ],
+    [
+        'hari'  => 'Sabtu',
+        'rest'  => true,
+        'items' => [
+            ['matkul' => 'Tidak Ada Jadwal', 'detail' => 'Refreshing dan mabar'],
+        ],
+    ],
+    [
+        'hari'  => 'Minggu',
+        'rest'  => true,
+        'items' => [
+            ['matkul' => 'Tidak Ada Jadwal', 'detail' => 'Tidur dan beristirahat'],
+        ],
+    ],
+];
 ?>
 <!DOCTYPE html>
-<html lang="id" style="scroll-behavior: smooth;">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Daily Journal - Muhamad Wikanda Mulyono</title>
+    <title>Daily Journal | Smart Journal</title>
     <link rel="icon" href="assets/images/logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
     <link href="assets/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-    <script src="assets/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <link href="assets/css/style.css" rel="stylesheet">
+    <script>
+        (function () {
+            var saved = localStorage.getItem('sj-theme');
+            if (saved === 'dark') {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        })();
+    </script>
 </head>
 
-<body data-bs-spy="scroll" data-bs-target="#mainNavbar" data-bs-smooth-scroll="true">
+<body class="sj-body" data-bs-spy="scroll" data-bs-target="#mainNavbar" data-bs-offset="110">
+    <a href="#main-content" class="sj-skip-link">Lewati ke konten utama</a>
 
-    <nav id="mainNavbar" class="navbar navbar-expand-lg bg-body-tertiary sticky-top border-bottom">
+    <header class="sj-header-wrap">
         <div class="container">
-            <a class="navbar-brand fw-bold d-flex align-items-center" href="#home">
-                <img src="assets/images/logo.png" alt="Logo" width="30" height="30" class="rounded-circle me-2">
-                My Daily Journal
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navContent">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navContent">
-                <ul class="navbar-nav ms-auto align-items-lg-center">
-                    <li class="nav-item">
-                        <a class="nav-link active" href="#home">Home</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#article">Article</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#schedule">Schedule</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#gallery">Gallery</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="#profile">Profile</a>
-                    </li>
-                    <li class="nav-item ms-lg-2 mt-2 mt-lg-0 d-flex gap-1">
-                        <button type="button" id="darkBtn" class="btn btn-dark" title="Dark Mode" aria-label="Dark Mode">
-                            <i class="bi bi-moon-stars-fill"></i>
-                        </button>
-                        <button type="button" id="lightBtn" class="btn btn-danger" title="Light Mode" aria-label="Light Mode">
-                            <i class="bi bi-brightness-high"></i>
-                        </button>
-                        <a href="login.php" class="btn btn-outline-danger" title="Login" aria-label="Login">
-                            <i class="bi bi-box-arrow-in-right"></i> Login
-                        </a>
-                    </li>
-                </ul>
-            </div>
+            <nav id="mainNavbar" class="navbar navbar-expand-lg sj-navbar" aria-label="Navigasi utama">
+                <a class="sj-brand" href="#home">
+                    <img src="assets/images/logo.png" alt="" width="32" height="32" class="sj-brand-logo" aria-hidden="true">
+                    <span>Daily Journal</span>
+                </a>
+
+                <div class="d-flex align-items-center gap-2 d-lg-none">
+                    <button type="button" class="sj-theme-btn sj-theme-toggle" aria-label="Ubah tema warna" aria-pressed="false">
+                        <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+                    </button>
+                    <button class="sj-menu-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#navContent" aria-controls="navContent" aria-expanded="false" aria-label="Buka menu navigasi">
+                        <i class="bi bi-list" aria-hidden="true"></i>
+                        <span>Menu</span>
+                    </button>
+                </div>
+
+                <div class="collapse navbar-collapse mt-3 mt-lg-0" id="navContent">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-1">
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link active" href="#home">Home</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link" href="#article">Article</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link" href="#mood">Mood</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link" href="#gallery">Gallery</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link" href="#schedule">Schedule</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link sj-nav-link" href="#profile">Profile</a>
+                        </li>
+                        <li class="nav-item d-none d-lg-block ms-lg-1">
+                            <button type="button" class="sj-theme-btn sj-theme-toggle" aria-label="Ubah tema warna" aria-pressed="false" title="Ubah mode gelap atau terang">
+                                <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+                                <span class="sj-theme-label">Gelap</span>
+                            </button>
+                        </li>
+                        <li class="nav-item mt-2 mt-lg-0 ms-lg-1">
+                            <a href="login.php" class="sj-btn sj-btn-ochre w-100">
+                                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                                <span>Masuk</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <section id="home" class="p-5 bg-danger-subtle text-center text-sm-start">
-        <div class="container">
-            <div class="d-flex flex-sm-row-reverse align-items-center justify-content-between gap-4">
-                <img src="assets/images/banner.jpg" class="img-fluid rounded-4 shadow-sm" width="340" alt="Hero Banner">
-                <div>
-                    <h1 class="fw-bold display-4">Create Memories, Save Memories, Everyday</h1>
-                    <h4 class="lead display-6">Mencatat semua kegiatan sehari-hari yang ada tanpa terkecuali</h4>
-                    <h6 class="mt-3">
-                        <span id="tanggal"></span>
-                        <span id="jam"></span>
-                    </h6>
+    <main id="main-content">
+        <!-- Hero Band (Sage) -->
+        <section id="home" class="sj-band-sage sj-hero">
+            <div class="container">
+                <div class="row align-items-center g-4 g-lg-5">
+                    <div class="col-12 col-lg-7">
+                        <h1 class="sj-hero-title">Tulis harimu, lihat pola moodmu.</h1>
+                        <p class="sj-hero-lead">
+                            Simpan cerita, catatan kuliah, dan foto harian di satu tempat. Smart Journal membantu merangkum topik serta membaca suasana setiap tulisan.
+                        </p>
+                        <div class="d-flex flex-wrap gap-3">
+                            <a href="login.php" class="sj-btn sj-btn-accent">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                <span>Tulis jurnal</span>
+                            </a>
+                            <a href="#article" class="sj-btn sj-btn-surface">
+                                <span>Baca artikel</span>
+                            </a>
+                        </div>
+                        <div class="sj-hero-meta" aria-live="off">
+                            <i class="bi bi-calendar3" aria-hidden="true"></i>
+                            <span id="tanggal"></span>
+                            <span aria-hidden="true">&middot;</span>
+                            <span id="jam"></span>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-lg-5">
+                        <div class="sj-arch-frame">
+                            <img src="assets/images/banner.jpg" width="1000" height="1500" fetchpriority="high" alt="Foto sampul harian Smart Journal">
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section id="article" class="p-5 text-center">
-        <div class="container">
-            <h1 class="fw-bold display-4 pb-3">article</h1>
-            <div class="row row-cols-1 row-cols-md-3 g-4 justify-content-center">
+        <!-- Article Band (White) -->
+        <section id="article" class="sj-band-page sj-section">
+            <div class="container">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-end justify-content-between gap-3 mb-4">
+                    <div>
+                        <h2 class="sj-section-title">Article</h2>
+                        <p class="sj-section-lead mb-0">Kumpulan catatan harian yang tersimpan di jurnal.</p>
+                    </div>
+
+                    <?php if ($articles !== []): ?>
+                        <div style="width: 100%; max-width: 320px;">
+                            <label for="articleFilterInput" class="sj-label">Cari judul atau isi artikel</label>
+                            <input type="search" id="articleFilterInput" class="sj-input" placeholder="Ketik kata kunci...">
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <?php if ($allTags !== []): ?>
+                    <div class="d-flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter artikel berdasarkan tag">
+                        <button type="button" class="sj-chip active" data-tag-filter="all" aria-pressed="true">Semua</button>
+                        <?php foreach (array_keys($allTags) as $tagName): ?>
+                            <button type="button" class="sj-chip" data-tag-filter="<?= sjEscape(strtolower($tagName)) ?>" aria-pressed="false">
+                                <?= sjEscape($tagName) ?>
+                            </button>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($dbError !== ''): ?>
+                    <div class="sj-state-box is-error" role="alert">
+                        <h3 class="h5 fw-bold mb-2">Gagal memuat artikel</h3>
+                        <p class="mb-0"><?= sjEscape($dbError) ?></p>
+                    </div>
+                <?php elseif ($articles === []): ?>
+                    <div class="sj-state-box">
+                        <h3 class="h5 fw-bold mb-2">Belum ada artikel jurnal</h3>
+                        <p class="sj-section-lead mx-auto mb-4">
+                            Daftar artikel masih kosong karena belum ada tulisan yang diterbitkan. Masuk sebagai admin untuk menulis jurnal pertama.
+                        </p>
+                        <a href="login.php" class="sj-btn sj-btn-accent">Tulis jurnal pertama</a>
+                    </div>
+                <?php else: ?>
+                    <div id="articleGrid" class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
+                        <?php
+                        $fallbackBgs = ['#f6c85f', '#f6a98c', '#a9cdb5'];
+                        foreach ($articles as $idx => $row):
+                            $aid = (int) ($row['id'] ?? 0);
+                            $judul = (string) ($row['judul'] ?? '');
+                            $isi = (string) ($row['isi'] ?? '');
+                            $summary = trim((string) ($row['summary'] ?? ''));
+                            $excerpt = $summary !== '' ? 'TL;DR: ' . $summary : $isi;
+                            $tanggalRaw = (string) ($row['tanggal'] ?? '');
+                            $ts = strtotime($tanggalRaw);
+                            $tanggalLabel = $ts !== false
+                                ? date('j', $ts) . ' ' . $bulanNama[(int) date('n', $ts)] . ' ' . date('Y', $ts)
+                                : $tanggalRaw;
+                            $mood = strtolower(trim((string) ($row['mood'] ?? '')));
+                            $moodWord = trim((string) ($row['mood_word'] ?? ''));
+                            $moodLabel = '';
+                            if ($mood === 'positif') {
+                                $moodLabel = 'Positif' . ($moodWord !== '' ? ', ' . $moodWord : '');
+                            } elseif ($mood === 'netral') {
+                                $moodLabel = 'Netral' . ($moodWord !== '' ? ', ' . $moodWord : '');
+                            } elseif ($mood === 'negatif') {
+                                $moodLabel = 'Negatif' . ($moodWord !== '' ? ', ' . $moodWord : '');
+                            }
+                            $gambar = trim((string) ($row['gambar'] ?? ''));
+                            $imgPath = '';
+                            if ($gambar !== '') {
+                                if (file_exists('assets/images/' . $gambar)) {
+                                    $imgPath = 'assets/images/' . $gambar;
+                                } elseif (file_exists('img/' . $gambar)) {
+                                    $imgPath = 'img/' . $gambar;
+                                }
+                            }
+                            $rowTags = $articleTagsMap[$aid] ?? [];
+                            $rowTagsAttr = strtolower(implode(',', $rowTags));
+                            $searchHaystack = strtolower($judul . ' ' . $isi . ' ' . implode(' ', $rowTags));
+                            $mediaBg = $fallbackBgs[$idx % count($fallbackBgs)];
+                        ?>
+                            <div class="col sj-article-col" data-tags="<?= sjEscape($rowTagsAttr) ?>" data-search="<?= sjEscape($searchHaystack) ?>">
+                                <article class="sj-article-card">
+                                    <div class="sj-article-media" style="background-color: <?= $mediaBg ?>;">
+                                        <?php if ($imgPath !== ''): ?>
+                                            <img src="<?= sjEscape($imgPath) ?>" width="640" height="400" loading="lazy" alt="Foto artikel <?= sjEscape($judul) ?>">
+                                        <?php else: ?>
+                                            <div class="w-100 h-100 d-flex align-items-center justify-content-center fw-semibold" style="color: #17261f;">
+                                                Catatan Harian
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="sj-article-body">
+                                        <div class="sj-article-meta">
+                                            <span><?= sjEscape($tanggalLabel) ?></span>
+                                            <?php if ($moodLabel !== ''): ?>
+                                                <span aria-hidden="true"> &middot; </span>
+                                                <span><?= sjEscape($moodLabel) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <h3 class="sj-article-title"><?= sjEscape($judul) ?></h3>
+                                        <p class="sj-article-excerpt"><?= sjEscape($excerpt) ?></p>
+                                        <?php if ($rowTags !== []): ?>
+                                            <div class="sj-article-tags"><?= sjEscape(implode(' · ', $rowTags)) ?></div>
+                                        <?php endif; ?>
+                                        <button
+                                            type="button"
+                                            class="sj-read-btn"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#articleDetailModal"
+                                            data-title="<?= sjEscape($judul) ?>"
+                                            data-date="<?= sjEscape($tanggalLabel) ?>"
+                                            data-author="<?= sjEscape((string) ($row['username'] ?? 'Admin')) ?>"
+                                            data-mood="<?= sjEscape($moodLabel) ?>"
+                                            data-tags="<?= sjEscape(implode(', ', $rowTags)) ?>"
+                                            data-img="<?= sjEscape($imgPath) ?>"
+                                            data-body="<?= sjEscape($isi) ?>"
+                                        >
+                                            Baca lengkap
+                                        </button>
+                                    </div>
+                                </article>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div id="articleFilterEmpty" class="sj-state-box mt-4 d-none" role="status">
+                        <h3 class="h5 fw-bold mb-2">Tidak ada artikel yang cocok</h3>
+                        <p class="mb-3">Coba ubah kata kunci pencarian atau pilih filter "Semua".</p>
+                        <button type="button" id="resetArticleFilterBtn" class="sj-btn sj-btn-forest">Tampilkan semua artikel</button>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <!-- Mood Calendar Band (Deep Forest) -->
+        <section id="mood" class="sj-band-forest sj-section">
+            <div class="container">
+                <div class="row align-items-center g-5">
+                    <div class="col-12 col-lg-6">
+                        <h2 class="sj-section-title mb-4">Mood <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?></h2>
+
+                        <div class="sj-mood-grid" role="grid" aria-label="Kalender mood bulan <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?>">
+                            <?php foreach (['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as $wd): ?>
+                                <div class="sj-mood-weekday" role="columnheader"><?= $wd ?></div>
+                            <?php endforeach; ?>
+
+                            <?php for ($blank = 0; $blank < $firstWeekday; $blank++): ?>
+                                <div class="sj-mood-day is-empty" aria-hidden="true"></div>
+                            <?php endfor; ?>
+
+                            <?php for ($d = 1; $d <= $daysInMonth; $d++):
+                                $dayInfo = $moodByDay[$d] ?? null;
+                                $dayClass = 'sj-mood-day';
+                                $dayTitle = "Tanggal {$d} {$bulanNama[$nowMonth]}: belum ada catatan";
+                                if ($dayInfo !== null) {
+                                    $dayClass .= ' is-' . $dayInfo['mood'];
+                                    $dayTitle = "Tanggal {$d} {$bulanNama[$nowMonth]} ({$dayInfo['mood']}): " . $dayInfo['judul'];
+                                }
+                                if ($d === $todayDay) {
+                                    $dayClass .= ' is-today';
+                                }
+                            ?>
+                                <div class="<?= $dayClass ?>" role="gridcell" title="<?= sjEscape($dayTitle) ?>">
+                                    <?= $d ?>
+                                </div>
+                            <?php endfor; ?>
+                        </div>
+
+                        <div class="sj-mood-legend">
+                            <span><span class="sj-legend-swatch" style="background-color: var(--sj-ochre);" aria-hidden="true"></span>Positif</span>
+                            <span><span class="sj-legend-swatch" style="background-color: var(--sj-mint);" aria-hidden="true"></span>Netral</span>
+                            <span><span class="sj-legend-swatch" style="background-color: var(--sj-coral);" aria-hidden="true"></span>Negatif</span>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-lg-6">
+                        <div class="sj-reflection-card">
+                            <h3>Refleksi Bulanan</h3>
+                            <?php if ($monthCount > 0): ?>
+                                <p class="sj-reflection-text">
+                                    <?= sjEscape($bulanNama[$nowMonth]) ?> memiliki <?= $monthCount ?> jurnal tercatat:
+                                    <?= $moodCounts['positif'] ?> positif,
+                                    <?= $moodCounts['netral'] ?> netral, dan
+                                    <?= $moodCounts['negatif'] ?> negatif.
+                                </p>
+                                <p class="sj-reflection-foot">Dihitung langsung dari catatan jurnal bulan <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?>.</p>
+                            <?php else: ?>
+                                <p class="sj-reflection-text">
+                                    Belum ada jurnal yang tersimpan pada <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?>. Setelah tulisan ditambahkan di halaman admin, pola mood bulanan akan terisi otomatis di kalender ini.
+                                </p>
+                                <p class="sj-reflection-foot">Status data: menunggu artikel bulan berjalan.</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Gallery 3-Frame Carousel Band (White) -->
+        <section id="gallery" class="sj-band-page sj-section">
+            <div class="container">
+                <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-2 mb-4">
+                    <div>
+                        <h2 class="sj-section-title">Gallery</h2>
+                        <p class="sj-section-lead mb-0">Dokumentasi kegiatan dan arsip sertifikat dalam tampilan carousel interaktif.</p>
+                    </div>
+                    <p class="fw-semibold mb-0" style="color: var(--sj-ink-muted);" id="galleryCounter">
+                        1 / <?= count($galleryItems) ?>
+                    </p>
+                </div>
+
                 <?php
-                $sql = "SELECT * FROM article ORDER BY tanggal DESC";
-                $hasil = $conn->query($sql);
-
-                while ($row = $hasil->fetch_assoc()) {
-                    $imgPath = file_exists('assets/images/' . $row['gambar']) ? 'assets/images/' . $row['gambar'] : 'img/' . $row['gambar'];
+                $totalGal = count($galleryItems);
+                $prevInitial = $galleryItems[($totalGal - 1) % $totalGal];
+                $nextInitial = $galleryItems[1 % $totalGal];
                 ?>
-                    <div class="col">
-                        <div class="card h-100 shadow-sm border text-start">
-                            <img src="<?= $imgPath ?>" class="card-img-top" style="height: 220px; object-fit: cover;" alt="<?= htmlspecialchars($row['judul']) ?>">
-                            <div class="card-body">
-                                <h5 class="card-title fw-bold"><?= $row['judul'] ?></h5>
-                                <p class="card-text text-body-secondary"><?= $row['isi'] ?></p>
-                            </div>
-                            <div class="card-footer bg-transparent border-top-0">
-                                <small class="text-body-secondary"><?= $row['tanggal'] ?></small>
-                            </div>
+
+                <div class="sj-carousel-stage">
+                    <button type="button" class="sj-carousel-flank" id="galleryFlankPrev" aria-label="Lihat foto sebelumnya">
+                        <img src="<?= sjEscape($prevInitial['src']) ?>" width="360" height="540" loading="lazy" alt="">
+                        <span class="sj-flank-cue" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>
+                    </button>
+
+                    <div id="galleryCarousel" class="carousel slide sj-carousel-main" data-bs-ride="false" data-bs-interval="5000" aria-roledescription="carousel" aria-label="Galeri foto Smart Journal">
+                        <div class="carousel-inner">
+                            <?php foreach ($galleryItems as $idx => $item): ?>
+                                <div class="carousel-item<?= $idx === 0 ? ' active' : '' ?>" data-caption="<?= sjEscape($item['caption']) ?>" data-src="<?= sjEscape($item['src']) ?>" data-alt="<?= sjEscape($item['alt']) ?>">
+                                    <button
+                                        type="button"
+                                        class="sj-carousel-slide-btn"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#galleryLightboxModal"
+                                        data-img="<?= sjEscape($item['src']) ?>"
+                                        data-caption="<?= sjEscape($item['caption']) ?>"
+                                        data-alt="<?= sjEscape($item['alt']) ?>"
+                                        aria-label="Perbesar <?= sjEscape($item['caption']) ?>"
+                                    >
+                                        <img src="<?= sjEscape($item['src']) ?>" width="1200" height="800" loading="lazy" alt="<?= sjEscape($item['alt']) ?>">
+                                        <span class="sj-carousel-zoom-hint" aria-hidden="true">
+                                            <i class="bi bi-arrows-fullscreen"></i>
+                                            <span>Perbesar</span>
+                                        </span>
+                                    </button>
+                                </div>
+                            <?php endforeach; ?>
                         </div>
                     </div>
+
+                    <button type="button" class="sj-carousel-flank" id="galleryFlankNext" aria-label="Lihat foto berikutnya">
+                        <img src="<?= sjEscape($nextInitial['src']) ?>" width="360" height="540" loading="lazy" alt="">
+                        <span class="sj-flank-cue" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
+                    </button>
+                </div>
+
+                <p id="galleryCaption" class="sj-carousel-caption" aria-live="polite">
+                    <?= sjEscape($galleryItems[0]['caption']) ?>
+                </p>
+
+                <div class="sj-carousel-controls">
+                    <button type="button" class="sj-btn sj-btn-sage" id="galleryPrevBtn">
+                        Sebelumnya
+                    </button>
+
+                    <div class="sj-carousel-dots" role="tablist" aria-label="Pilih slide galeri">
+                        <?php foreach ($galleryItems as $idx => $item): ?>
+                            <button
+                                type="button"
+                                class="sj-carousel-dot<?= $idx === 0 ? ' active' : '' ?>"
+                                data-slide-index="<?= $idx ?>"
+                                role="tab"
+                                aria-selected="<?= $idx === 0 ? 'true' : 'false' ?>"
+                                aria-label="Foto <?= $idx + 1 ?>: <?= sjEscape($item['caption']) ?>"
+                            ></button>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <button type="button" class="sj-btn sj-btn-forest" id="galleryNextBtn">
+                        Berikutnya
+                    </button>
+
+                    <button type="button" class="sj-btn sj-btn-surface" id="galleryPlayBtn" aria-pressed="false">
+                        <i class="bi bi-play-fill" aria-hidden="true"></i>
+                        <span>Putar</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Schedule Band (Sage - Balanced Editorial Timetable) -->
+        <section id="schedule" class="sj-band-sage sj-section">
+            <div class="container">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-end justify-content-between gap-3 mb-4">
+                    <div>
+                        <h2 class="sj-section-title">Schedule</h2>
+                        <p class="sj-section-lead mb-0">Jadwal perkuliahan mingguan S1 Teknik Informatika, disusun ringkas per hari tanpa kolom kosong.</p>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter jadwal berdasarkan hari">
+                        <button type="button" class="sj-chip active" data-day-filter="all" aria-pressed="true">Semua Hari</button>
+                        <?php foreach ($scheduleDays as $day):
+                            if ($day['rest']) continue;
+                        ?>
+                            <button type="button" class="sj-chip" data-day-filter="<?= sjEscape(strtolower($day['hari'])) ?>" aria-pressed="false">
+                                <?= sjEscape($day['hari']) ?>
+                            </button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
                 <?php
-                }
+                $weekdayIndex = (int) date('N'); // 1=Senin .. 7=Minggu
+                $todaySchedule = $scheduleDays[$weekdayIndex - 1] ?? $scheduleDays[0];
+                $weekendDays = array_values(array_filter($scheduleDays, static fn ($d) => $d['rest']));
                 ?>
-            </div>
-        </div>
-    </section>
 
-    <section id="schedule" class="p-5 text-center bg-danger-subtle">
+                <div class="row g-4 align-items-start">
+                    <div class="col-12 col-lg-8">
+                        <div class="sj-timetable-list">
+                            <?php foreach ($scheduleDays as $idx => $day):
+                                if ($day['rest']) continue;
+                                $isToday = ($idx + 1) === $weekdayIndex;
+                            ?>
+                                <article class="sj-day-row<?= $isToday ? ' is-today-row' : '' ?>" data-day-row="<?= sjEscape(strtolower($day['hari'])) ?>">
+                                    <div class="sj-day-badge">
+                                        <span class="sj-day-name"><?= sjEscape($day['hari']) ?></span>
+                                        <span class="sj-day-count"><?= count($day['items']) ?> mata kuliah</span>
+                                        <?php if ($isToday): ?>
+                                            <span class="sj-today-pill">Hari ini</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="sj-class-grid">
+                                        <?php foreach ($day['items'] as $entry): ?>
+                                            <div class="sj-class-chip">
+                                                <div class="sj-schedule-course"><?= sjEscape($entry['matkul']) ?></div>
+                                                <div class="sj-schedule-time"><?= sjEscape($entry['detail']) ?></div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </article>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-lg-4 d-flex flex-column gap-4">
+                        <div class="sj-today-card">
+                            <p class="small fw-semibold text-uppercase mb-1" style="color: var(--sj-ochre); letter-spacing: 0.05em;">Sorotan Hari Ini</p>
+                            <h3><?= sjEscape($todaySchedule['hari']) ?></h3>
+                            <p class="small mb-3" style="color: #d5e6db;">
+                                <?= $todaySchedule['rest'] ? 'Tidak ada perkuliahan terjadwal hari ini.' : count($todaySchedule['items']) . ' mata kuliah aktif hari ini.' ?>
+                            </p>
+                            <div class="d-flex flex-column gap-2">
+                                <?php foreach ($todaySchedule['items'] as $tEntry): ?>
+                                    <div class="sj-today-slot">
+                                        <div class="fw-bold text-white"><?= sjEscape($tEntry['matkul']) ?></div>
+                                        <div class="small" style="color: #cde0d4;"><?= sjEscape($tEntry['detail']) ?></div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <div class="sj-weekend-card">
+                            <h3>Akhir Pekan</h3>
+                            <div class="d-flex flex-column gap-2">
+                                <?php foreach ($weekendDays as $wDay): ?>
+                                    <div>
+                                        <div class="fw-bold"><?= sjEscape($wDay['hari']) ?></div>
+                                        <div class="small" style="color: #2c3e35;"><?= sjEscape($wDay['items'][0]['detail']) ?></div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Profile Band (White) -->
+        <section id="profile" class="sj-band-page sj-section">
+            <div class="container">
+                <h2 class="sj-section-title mb-4">Profile</h2>
+                <div class="row align-items-center g-4 g-lg-5">
+                    <div class="col-12 col-lg-4 text-center">
+                        <div class="sj-profile-portrait mb-3">
+                            <img src="assets/images/my_photo.jpg" width="1023" height="1537" loading="lazy" alt="Foto profil Muhamad Wikanda Mulyono">
+                        </div>
+                        <h3 class="h4 fw-bold mb-1">Muhamad Wikanda Mulyono</h3>
+                        <p class="mb-0" style="color: var(--sj-ink-muted);">Mahasiswa S1 Teknik Informatika</p>
+                    </div>
+
+                    <div class="col-12 col-lg-8">
+                        <div class="sj-bio-panel">
+                            <h3 class="h5 fw-bold mb-3 pb-2" style="border-bottom: 1px solid var(--sj-border-subtle);">Biodata Mahasiswa</h3>
+                            <dl class="sj-bio-grid">
+                                <dt>Nama Lengkap</dt>
+                                <dd>Muhamad Wikanda Mulyono</dd>
+
+                                <dt>NIM</dt>
+                                <dd>A11.2025.16262</dd>
+
+                                <dt>Program Studi</dt>
+                                <dd>S1 Teknik Informatika</dd>
+
+                                <dt>Fakultas</dt>
+                                <dd>Fakultas Ilmu Komputer</dd>
+
+                                <dt>Universitas</dt>
+                                <dd>Universitas Dian Nuswantoro (UDINUS)</dd>
+
+                                <dt>Kota Domisili</dt>
+                                <dd>Semarang</dd>
+
+                                <dt>Email</dt>
+                                <dd>111202516262@mhs.dinus.ac.id</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer id="footer" class="sj-footer">
         <div class="container">
-            <h1 class="fw-bold display-4 pb-3">schedule</h1>
-            <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-4 g-4 justify-content-center">
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            SENIN
-                        </div>
-                        <div class="card-body">
-                            <div class="mb-3">
-                                <div class="fw-bold">Logika Informatika</div>
-                                <div class="text-body-secondary small">07.00-09.30 | Ruang H.3.8</div>
-                            </div>
-                            <hr class="my-2">
-                            <div class="mb-3">
-                                <div class="fw-bold">Probabilitas dan Statistik</div>
-                                <div class="text-body-secondary small">09.30-12.00 | Ruang H.4.1</div>
-                            </div>
-                            <hr class="my-2">
-                            <div>
-                                <div class="fw-bold">Basis Data</div>
-                                <div class="text-body-secondary small">16.20-18.00 | Ruang H.4.9</div>
-                            </div>
-                        </div>
-                    </div>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="https://www.instagram.com/wikandakk" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                        <i class="bi bi-instagram" aria-hidden="true"></i>
+                        <span>Instagram</span>
+                    </a>
+                    <a href="https://wa.me/6281324126834" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                        <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                        <span>WhatsApp</span>
+                    </a>
+                    <a href="https://github.com/Wikanda286" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                        <i class="bi bi-github" aria-hidden="true"></i>
+                        <span>GitHub</span>
+                    </a>
                 </div>
-
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            SELASA
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="fw-bold">Pemrograman Berbasis Web</div>
-                                <div class="text-body-secondary small">14.10-15.50 | Ruang H.7.1</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            RABU
-                        </div>
-                        <div class="card-body">
-                            <div class="mb-3">
-                                <div class="fw-bold">Rekayasa Perangkat Lunak</div>
-                                <div class="text-body-secondary small">09.30-12.00 | Ruang H.5.10</div>
-                            </div>
-                            <hr class="my-2">
-                            <div>
-                                <div class="fw-bold">Kriptografi</div>
-                                <div class="text-body-secondary small">12.30-15.00 | Kulino</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            KAMIS
-                        </div>
-                        <div class="card-body">
-                            <div class="mb-3">
-                                <div class="fw-bold">Basis Data</div>
-                                <div class="text-body-secondary small">08.40-10.20 | Ruang H.7.1</div>
-                            </div>
-                            <hr class="my-2">
-                            <div>
-                                <div class="fw-bold">Sistem Operasi</div>
-                                <div class="text-body-secondary small">12.30-15.00 | Ruang H.3.1</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            JUMAT
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="fw-bold">Penambangan Data</div>
-                                <div class="text-body-secondary small">09.30-12.00 | Kulino</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            SABTU
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="fw-bold text-body-secondary">Tidak Ada Jadwal</div>
-                                <div class="text-body-secondary small">- Refreshing & mabar</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col">
-                    <div class="card h-100 shadow-sm border text-center">
-                        <div class="card-header bg-primary text-white text-center fw-bold">
-                            MINGGU
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="fw-bold text-body-secondary">Tidak Ada Jadwal</div>
-                                <div class="text-body-secondary small">- Tidur & beristirahat</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
+                <p class="mb-0 small">&copy; 2026 Daily Journal. ituan ❤️</p>
             </div>
-        </div>
-    </section>
-
-    <section id="gallery" class="p-5 text-center">
-        <div class="container">
-            <h1 class="fw-bold display-4 pb-3">gallery</h1>
-            <div id="carouselExample" class="carousel slide mx-auto shadow-sm rounded-4 overflow-hidden bg-dark" data-bs-ride="carousel" style="max-width: 800px;">
-                <div class="carousel-indicators">
-                    <button type="button" data-bs-target="#carouselExample" data-bs-slide-to="0" class="active"></button>
-                    <button type="button" data-bs-target="#carouselExample" data-bs-slide-to="1"></button>
-                    <button type="button" data-bs-target="#carouselExample" data-bs-slide-to="2"></button>
-                    <button type="button" data-bs-target="#carouselExample" data-bs-slide-to="3"></button>
-                    <button type="button" data-bs-target="#carouselExample" data-bs-slide-to="4"></button>
-                </div>
-                <div class="carousel-inner">
-                    <div class="carousel-item active">
-                        <img src="assets/images/sertif1.jpeg" class="d-block w-100" style="height: 450px; object-fit: contain; background-color: #212529;" alt="Gallery 1">
-                    </div>
-                    <div class="carousel-item">
-                        <img src="assets/images/sertif2.jpeg" class="d-block w-100" style="height: 450px; object-fit: contain; background-color: #212529;" alt="Gallery 2">
-                    </div>
-                    <div class="carousel-item">
-                        <img src="assets/images/sertif3.jpeg" class="d-block w-100" style="height: 450px; object-fit: contain; background-color: #212529;" alt="Gallery 3">
-                    </div>
-                    <div class="carousel-item">
-                        <img src="assets/images/sertif4.jpeg" class="d-block w-100" style="height: 450px; object-fit: contain; background-color: #212529;" alt="Gallery 4">
-                    </div>
-                    <div class="carousel-item">
-                        <img src="assets/images/sertif5.jpeg" class="d-block w-100" style="height: 450px; object-fit: contain; background-color: #212529;" alt="Gallery 5">
-                    </div>
-                </div>
-                <button class="carousel-control-prev" type="button" data-bs-target="#carouselExample" data-bs-slide="prev">
-                    <span class="carousel-control-prev-icon"></span>
-                </button>
-                <button class="carousel-control-next" type="button" data-bs-target="#carouselExample" data-bs-slide="next">
-                    <span class="carousel-control-next-icon"></span>
-                </button>
-            </div>
-        </div>
-    </section>
-
-    <section id="profile" class="p-5 text-center bg-danger-subtle">
-        <div class="container">
-            <h1 class="fw-bold display-4 pb-3">profile</h1>
-            <div class="row g-4 justify-content-center">
-                <div class="col-12 col-lg-4 text-center">
-                    <div class="card p-4 shadow-sm border h-100 d-flex flex-column justify-content-center align-items-center">
-                        <img src="assets/images/my_photo.jpg" class="rounded-circle shadow-sm" style="width: 200px; height: 200px; object-fit: cover;" alt="Muhamad Wikanda Mulyono">
-                        <h4 class="fw-bold mt-3 mb-1">Muhamad Wikanda Mulyono</h4>
-                        <p class="text-body-secondary mb-0">Mahasiswa S1 Teknik Informatika</p>
-                    </div>
-                </div>
-                <div class="col-12 col-lg-8 text-start">
-                    <div class="card p-4 shadow-sm border h-100 d-flex flex-column justify-content-center">
-                        <h5 class="fw-bold mb-3 border-bottom pb-2">Biodata Mahasiswa</h5>
-                        <div class="table-responsive">
-                            <table class="table table-borderless align-middle mb-0">
-                                <tbody>
-                                    <tr>
-                                        <th style="width: 28%;">Nama Lengkap</th>
-                                        <td>: Muhamad Wikanda Mulyono</td>
-                                    </tr>
-                                    <tr>
-                                        <th>NIM</th>
-                                        <td>: A11.2025.16262</td>
-                                    </tr>
-                                    <tr>
-                                        <th>Program Studi</th>
-                                        <td>: S1 Teknik Informatika</td>
-                                    </tr>
-                                    <tr>
-                                        <th>Fakultas</th>
-                                        <td>: Fakultas Ilmu Komputer</td>
-                                    </tr>
-                                    <tr>
-                                        <th>Universitas</th>
-                                        <td>: Universitas Dian Nuswantoro (UDINUS)</td>
-                                    </tr>
-                                    <tr>
-                                        <th>Kota Domisili</th>
-                                        <td>: Semarang</td>
-                                    </tr>
-                                    <tr>
-                                        <th>Email</th>
-                                        <td>: 111202516262@mhs.dinus.ac.id</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <footer id="footer" class="text-center p-5">
-        <div class="container">
-            <div class="d-flex justify-content-center gap-3 mb-2">
-                <a href="https://www.instagram.com/wikandakk" target="_blank" class="text-dark"><i class="bi bi-instagram h2"></i></a>
-                <a href="https://wa.me/6281324126834" target="_blank" class="text-dark"><i class="bi bi-whatsapp h2"></i></a>
-                <a href="https://github.com/Wikanda286" target="_blank" class="text-dark"><i class="bi bi-github h2"></i></a>
-            </div>
-            <div>Muhamad Wikanda Mulyono &copy; 2026</div>
         </div>
     </footer>
 
-    <button id="backToTop" type="button" class="btn btn-danger rounded-circle position-fixed bottom-0 end-0 m-3 d-none align-items-center justify-content-center shadow" style="width: 45px; height: 45px; z-index: 1030;" aria-label="Scroll to Top">
-        <i class="bi bi-arrow-up"></i>
+    <!-- Modal Detail Artikel -->
+    <div class="modal fade sj-modal" id="articleDetailModal" tabindex="-1" aria-labelledby="articleDetailTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h4 fw-bold mb-0" id="articleDetailTitle">Detail Artikel</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup dialog"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="sj-article-meta mb-3" id="articleDetailMeta"></p>
+                    <img id="articleDetailImg" src="" alt="" class="img-fluid rounded-4 mb-3 d-none" style="max-height: 360px; width: 100%; object-fit: cover;">
+                    <div id="articleDetailBody" style="white-space: pre-line;"></div>
+                    <p id="articleDetailTags" class="sj-article-tags mt-3 mb-0 d-none"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="sj-btn sj-btn-forest" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Lightbox Galeri -->
+    <div class="modal fade sj-modal" id="galleryLightboxModal" tabindex="-1" aria-labelledby="galleryLightboxTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold mb-0" id="galleryLightboxTitle">Pratinjau Galeri</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup pratinjau"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <img id="galleryLightboxImg" src="" alt="" class="img-fluid rounded-4" style="max-height: 74vh; width: auto; object-fit: contain;">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="sj-btn sj-btn-forest" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <button id="backToTop" type="button" class="sj-back-top d-none" aria-label="Kembali ke atas halaman">
+        <i class="bi bi-arrow-up" aria-hidden="true"></i>
     </button>
 
+    <script src="assets/bootstrap/js/bootstrap.bundle.min.js" defer></script>
     <script>
-        const links = document.querySelectorAll('.nav-link');
-        links.forEach(a => a.onclick = () => {
-            links.forEach(l => l.classList.remove('active'));
-            a.classList.add('active');
-        });
-
-        function tampilWaktu() {
-            const waktu = new Date();
-            const tanggal = String(waktu.getDate()).padStart(2, '0');
-            const bulan = String(waktu.getMonth() + 1).padStart(2, '0');
-            const tahun = waktu.getFullYear();
-            const jam = String(waktu.getHours()).padStart(2, '0');
-            const menit = String(waktu.getMinutes()).padStart(2, '0');
-            const detik = String(waktu.getSeconds()).padStart(2, '0');
-
-            document.getElementById('tanggal').innerHTML = tanggal + '/' + bulan + '/' + tahun;
-            document.getElementById('jam').innerHTML = jam + ':' + menit + ':' + detik;
-        }
-
-        tampilWaktu();
-        setInterval(tampilWaktu, 1000);
-
-        const backToTop = document.getElementById('backToTop');
-
-        window.addEventListener('scroll', function () {
-            if (window.scrollY > 300) {
-                backToTop.classList.remove('d-none');
-                backToTop.classList.add('d-flex');
-            } else {
-                backToTop.classList.add('d-none');
-                backToTop.classList.remove('d-flex');
+        document.addEventListener('DOMContentLoaded', function () {
+            // Jam dan tanggal real-time
+            function tampilWaktu() {
+                var waktu = new Date();
+                var pad = function (n) { return String(n).padStart(2, '0'); };
+                var tglEl = document.getElementById('tanggal');
+                var jamEl = document.getElementById('jam');
+                if (tglEl) {
+                    tglEl.textContent = pad(waktu.getDate()) + '/' + pad(waktu.getMonth() + 1) + '/' + waktu.getFullYear();
+                }
+                if (jamEl) {
+                    jamEl.textContent = pad(waktu.getHours()) + ':' + pad(waktu.getMinutes()) + ':' + pad(waktu.getSeconds());
+                }
             }
-        });
+            tampilWaktu();
+            setInterval(tampilWaktu, 1000);
 
-        backToTop.addEventListener('click', function () {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-
-        const darkBtn = document.getElementById('darkBtn');
-        const lightBtn = document.getElementById('lightBtn');
-        const subtleSections = [
-            document.getElementById('home'),
-            document.getElementById('schedule'),
-            document.getElementById('profile')
-        ];
-        const plainSections = [
-            document.getElementById('article'),
-            document.getElementById('gallery'),
-            document.getElementById('footer')
-        ];
-        const articleCards = document.querySelectorAll('#article .card');
-        const otherCards = document.querySelectorAll('#schedule .card, #profile .card');
-        const mutedTexts = document.querySelectorAll('.text-body-secondary');
-        const profileTable = document.querySelector('#profile table');
-        const footerLinks = document.querySelectorAll('#footer a');
-
-        darkBtn.addEventListener('click', function () {
-            document.body.classList.add('bg-dark', 'text-white');
-
-            for (let i = 0; i < subtleSections.length; i++) {
-                subtleSections[i].classList.remove('bg-danger-subtle');
-                subtleSections[i].classList.add('bg-secondary', 'text-white');
+            // Toggle tema terang / gelap (persist ke localStorage)
+            var themeButtons = document.querySelectorAll('.sj-theme-toggle');
+            function syncThemeUI() {
+                var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                themeButtons.forEach(function (btn) {
+                    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+                    var icon = btn.querySelector('i');
+                    var label = btn.querySelector('.sj-theme-label');
+                    if (icon) {
+                        icon.className = isDark ? 'bi bi-brightness-high-fill' : 'bi bi-moon-stars-fill';
+                    }
+                    if (label) {
+                        label.textContent = isDark ? 'Terang' : 'Gelap';
+                    }
+                });
             }
+            syncThemeUI();
+            themeButtons.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                    if (isDark) {
+                        document.documentElement.removeAttribute('data-theme');
+                        localStorage.setItem('sj-theme', 'light');
+                    } else {
+                        document.documentElement.setAttribute('data-theme', 'dark');
+                        localStorage.setItem('sj-theme', 'dark');
+                    }
+                    syncThemeUI();
+                });
+            });
 
-            for (let i = 0; i < plainSections.length; i++) {
-                plainSections[i].classList.add('bg-dark', 'text-white');
-            }
+            // Tutup menu mobile otomatis saat link navigasi diklik
+            var navCollapseEl = document.getElementById('navContent');
+            document.querySelectorAll('#mainNavbar .sj-nav-link').forEach(function (link) {
+                link.addEventListener('click', function () {
+                    document.querySelectorAll('#mainNavbar .sj-nav-link').forEach(function (l) {
+                        l.classList.remove('active');
+                    });
+                    link.classList.add('active');
+                    if (navCollapseEl && navCollapseEl.classList.contains('show') && window.bootstrap) {
+                        bootstrap.Collapse.getOrCreateInstance(navCollapseEl).hide();
+                    }
+                });
+            });
 
-            for (let i = 0; i < articleCards.length; i++) {
-                articleCards[i].classList.add('bg-secondary', 'text-white', 'border-secondary');
-            }
+            // Filter artikel (tag + kata kunci)
+            var articleCols = Array.prototype.slice.call(document.querySelectorAll('.sj-article-col'));
+            var filterInput = document.getElementById('articleFilterInput');
+            var tagButtons = Array.prototype.slice.call(document.querySelectorAll('[data-tag-filter]'));
+            var emptyBox = document.getElementById('articleFilterEmpty');
+            var resetBtn = document.getElementById('resetArticleFilterBtn');
+            var activeTag = 'all';
 
-            for (let i = 0; i < otherCards.length; i++) {
-                otherCards[i].classList.add('bg-dark', 'text-white', 'border-secondary');
-            }
-
-            for (let i = 0; i < mutedTexts.length; i++) {
-                mutedTexts[i].classList.remove('text-body-secondary');
-                mutedTexts[i].classList.add('text-light');
-            }
-
-            profileTable.classList.add('table-dark');
-
-            for (let i = 0; i < footerLinks.length; i++) {
-                footerLinks[i].classList.remove('text-dark');
-                footerLinks[i].classList.add('text-white');
-            }
-        });
-
-        lightBtn.addEventListener('click', function () {
-            document.body.classList.remove('bg-dark', 'text-white');
-
-            for (let i = 0; i < subtleSections.length; i++) {
-                subtleSections[i].classList.remove('bg-secondary', 'text-white');
-                subtleSections[i].classList.add('bg-danger-subtle');
+            function applyArticleFilter() {
+                if (articleCols.length === 0) return;
+                var q = filterInput ? filterInput.value.trim().toLowerCase() : '';
+                var visible = 0;
+                articleCols.forEach(function (col) {
+                    var tags = (col.getAttribute('data-tags') || '').split(',');
+                    var text = col.getAttribute('data-search') || '';
+                    var matchTag = activeTag === 'all' || tags.indexOf(activeTag) !== -1;
+                    var matchText = q === '' || text.indexOf(q) !== -1;
+                    var show = matchTag && matchText;
+                    col.classList.toggle('d-none', !show);
+                    if (show) visible++;
+                });
+                if (emptyBox) {
+                    emptyBox.classList.toggle('d-none', visible > 0);
+                }
             }
 
-            for (let i = 0; i < plainSections.length; i++) {
-                plainSections[i].classList.remove('bg-dark', 'text-white');
+            if (filterInput) {
+                filterInput.addEventListener('input', applyArticleFilter);
+            }
+            tagButtons.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    activeTag = btn.getAttribute('data-tag-filter') || 'all';
+                    tagButtons.forEach(function (b) {
+                        var isActive = b === btn;
+                        b.classList.toggle('active', isActive);
+                        b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                    });
+                    applyArticleFilter();
+                });
+            });
+            if (resetBtn) {
+                resetBtn.addEventListener('click', function () {
+                    if (filterInput) filterInput.value = '';
+                    activeTag = 'all';
+                    tagButtons.forEach(function (b) {
+                        var isAll = b.getAttribute('data-tag-filter') === 'all';
+                        b.classList.toggle('active', isAll);
+                        b.setAttribute('aria-pressed', isAll ? 'true' : 'false');
+                    });
+                    applyArticleFilter();
+                });
             }
 
-            for (let i = 0; i < articleCards.length; i++) {
-                articleCards[i].classList.remove('bg-secondary', 'text-white', 'border-secondary');
+            // Modal Detail Artikel
+            var detailModal = document.getElementById('articleDetailModal');
+            if (detailModal) {
+                detailModal.addEventListener('show.bs.modal', function (event) {
+                    var btn = event.relatedTarget;
+                    if (!btn) return;
+                    document.getElementById('articleDetailTitle').textContent = btn.getAttribute('data-title') || '';
+                    var metaParts = [];
+                    if (btn.getAttribute('data-date')) metaParts.push(btn.getAttribute('data-date'));
+                    if (btn.getAttribute('data-author')) metaParts.push('oleh ' + btn.getAttribute('data-author'));
+                    if (btn.getAttribute('data-mood')) metaParts.push(btn.getAttribute('data-mood'));
+                    document.getElementById('articleDetailMeta').textContent = metaParts.join(' · ');
+                    document.getElementById('articleDetailBody').textContent = btn.getAttribute('data-body') || '';
+
+                    var imgEl = document.getElementById('articleDetailImg');
+                    var imgSrc = btn.getAttribute('data-img') || '';
+                    if (imgSrc !== '') {
+                        imgEl.src = imgSrc;
+                        imgEl.alt = 'Foto artikel ' + (btn.getAttribute('data-title') || '');
+                        imgEl.classList.remove('d-none');
+                    } else {
+                        imgEl.classList.add('d-none');
+                    }
+
+                    var tagsEl = document.getElementById('articleDetailTags');
+                    var tagsVal = btn.getAttribute('data-tags') || '';
+                    if (tagsVal !== '') {
+                        tagsEl.textContent = 'Tag: ' + tagsVal;
+                        tagsEl.classList.remove('d-none');
+                    } else {
+                        tagsEl.classList.add('d-none');
+                    }
+                });
             }
 
-            for (let i = 0; i < otherCards.length; i++) {
-                otherCards[i].classList.remove('bg-dark', 'text-white', 'border-secondary');
+            // 3-Frame Gallery Showcase Carousel (sinkron dengan Bootstrap 5 Carousel)
+            var carouselEl = document.getElementById('galleryCarousel');
+            if (carouselEl && window.bootstrap) {
+                var slides = Array.prototype.slice.call(carouselEl.querySelectorAll('.carousel-item'));
+                var total = slides.length;
+                var captionEl = document.getElementById('galleryCaption');
+                var counterEl = document.getElementById('galleryCounter');
+                var flankPrevImg = document.querySelector('#galleryFlankPrev img');
+                var flankNextImg = document.querySelector('#galleryFlankNext img');
+                var dots = Array.prototype.slice.call(document.querySelectorAll('.sj-carousel-dot'));
+                var playBtn = document.getElementById('galleryPlayBtn');
+                var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+                var carouselInstance = bootstrap.Carousel.getOrCreateInstance(carouselEl, {
+                    interval: 5000,
+                    ride: false,
+                    pause: 'hover',
+                    wrap: true
+                });
+
+                function syncGalleryUI(activeIndex) {
+                    var prevIdx = (activeIndex - 1 + total) % total;
+                    var nextIdx = (activeIndex + 1) % total;
+                    var activeSlide = slides[activeIndex];
+
+                    if (captionEl && activeSlide) {
+                        captionEl.textContent = activeSlide.getAttribute('data-caption') || '';
+                    }
+                    if (counterEl) {
+                        counterEl.textContent = (activeIndex + 1) + ' / ' + total;
+                    }
+                    if (flankPrevImg && slides[prevIdx]) {
+                        flankPrevImg.src = slides[prevIdx].getAttribute('data-src') || '';
+                    }
+                    if (flankNextImg && slides[nextIdx]) {
+                        flankNextImg.src = slides[nextIdx].getAttribute('data-src') || '';
+                    }
+                    dots.forEach(function (dot, i) {
+                        var active = i === activeIndex;
+                        dot.classList.toggle('active', active);
+                        dot.setAttribute('aria-selected', active ? 'true' : 'false');
+                    });
+                }
+
+                carouselEl.addEventListener('slid.bs.carousel', function (ev) {
+                    syncGalleryUI(ev.to);
+                });
+
+                document.getElementById('galleryPrevBtn').addEventListener('click', function () {
+                    carouselInstance.prev();
+                });
+                document.getElementById('galleryNextBtn').addEventListener('click', function () {
+                    carouselInstance.next();
+                });
+                document.getElementById('galleryFlankPrev').addEventListener('click', function () {
+                    carouselInstance.prev();
+                });
+                document.getElementById('galleryFlankNext').addEventListener('click', function () {
+                    carouselInstance.next();
+                });
+                dots.forEach(function (dot) {
+                    dot.addEventListener('click', function () {
+                        var idx = parseInt(dot.getAttribute('data-slide-index') || '0', 10);
+                        carouselInstance.to(idx);
+                    });
+                });
+
+                var isPlaying = false;
+                if (playBtn) {
+                    if (prefersReduced) {
+                        playBtn.disabled = true;
+                        playBtn.title = 'Putar otomatis nonaktif mengikuti preferensi kurangi gerakan';
+                    }
+                    playBtn.addEventListener('click', function () {
+                        isPlaying = !isPlaying;
+                        if (isPlaying) {
+                            carouselInstance.cycle();
+                            playBtn.setAttribute('aria-pressed', 'true');
+                            playBtn.innerHTML = '<i class="bi bi-pause-fill" aria-hidden="true"></i><span>Jeda</span>';
+                        } else {
+                            carouselInstance.pause();
+                            playBtn.setAttribute('aria-pressed', 'false');
+                            playBtn.innerHTML = '<i class="bi bi-play-fill" aria-hidden="true"></i><span>Putar</span>';
+                        }
+                    });
+                }
             }
 
-            for (let i = 0; i < mutedTexts.length; i++) {
-                mutedTexts[i].classList.remove('text-light');
-                mutedTexts[i].classList.add('text-body-secondary');
+            // Lightbox Galeri & fokus bersih saat modal ditutup
+            var lightboxModal = document.getElementById('galleryLightboxModal');
+            if (lightboxModal) {
+                lightboxModal.addEventListener('show.bs.modal', function (event) {
+                    var btn = event.relatedTarget;
+                    if (!btn) return;
+                    document.getElementById('galleryLightboxTitle').textContent = btn.getAttribute('data-caption') || 'Pratinjau Galeri';
+                    var lbImg = document.getElementById('galleryLightboxImg');
+                    lbImg.src = btn.getAttribute('data-img') || '';
+                    lbImg.alt = btn.getAttribute('data-alt') || '';
+                });
             }
+            document.querySelectorAll('.sj-modal').forEach(function (modalEl) {
+                modalEl.addEventListener('hide.bs.modal', function () {
+                    if (document.activeElement && modalEl.contains(document.activeElement)) {
+                        document.activeElement.blur();
+                    }
+                });
+            });
 
-            profileTable.classList.remove('table-dark');
+            // Filter Jadwal per Hari
+            var dayChips = Array.prototype.slice.call(document.querySelectorAll('[data-day-filter]'));
+            var dayRows = Array.prototype.slice.call(document.querySelectorAll('[data-day-row]'));
+            dayChips.forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    var targetDay = chip.getAttribute('data-day-filter') || 'all';
+                    dayChips.forEach(function (c) {
+                        var active = c === chip;
+                        c.classList.toggle('active', active);
+                        c.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    });
+                    dayRows.forEach(function (row) {
+                        var show = targetDay === 'all' || row.getAttribute('data-day-row') === targetDay;
+                        row.classList.toggle('d-none', !show);
+                    });
+                });
+            });
 
-            for (let i = 0; i < footerLinks.length; i++) {
-                footerLinks[i].classList.remove('text-white');
-                footerLinks[i].classList.add('text-dark');
-            }
+            // Back to top button
+            var backToTop = document.getElementById('backToTop');
+            window.addEventListener('scroll', function () {
+                if (window.scrollY > 360) {
+                    backToTop.classList.remove('d-none');
+                } else {
+                    backToTop.classList.add('d-none');
+                }
+            }, { passive: true });
+
+            backToTop.addEventListener('click', function () {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
         });
     </script>
 </body>
