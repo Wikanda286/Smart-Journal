@@ -39,20 +39,13 @@ try {
         }
     }
 
-    $galTable = $conn->query("SHOW TABLES LIKE 'gallery'");
-    if ($galTable instanceof mysqli_result && $galTable->num_rows > 0) {
-        $galCol = $conn->query("SHOW COLUMNS FROM `gallery` LIKE 'deleted_at'");
-        $galWhere = ($galCol instanceof mysqli_result && $galCol->num_rows > 0) ? 'WHERE deleted_at IS NULL' : '';
-        $galRes = $conn->query("SELECT COUNT(*) AS total FROM gallery {$galWhere}");
-        if ($galRes instanceof mysqli_result && ($gRow = $galRes->fetch_assoc())) {
-            $jumlah_gallery_db = (int) $gRow['total'];
-            $galleryNote = $jumlah_gallery_db > 0
-                ? 'Tersimpan di tabel database gallery'
-                : '0 di tabel DB · ' . $staticGalleryCount . ' arsip bawaan tampil di publik';
-        }
-    } else {
-        $jumlah_gallery_db = $staticGalleryCount;
-    }
+    $galStmt = $conn->prepare("SELECT COUNT(*) FROM gallery WHERE deleted_at IS NULL");
+    $galStmt->execute();
+    $jumlah_gallery_db = (int) $galStmt->get_result()->fetch_row()[0];
+    $galStmt->close();
+    $galleryNote = $jumlah_gallery_db > 0
+        ? 'Aktif di database'
+        : 'Belum ada foto, halaman publik menampilkan ' . $staticGalleryCount . ' arsip bawaan';
 } catch (Throwable $e) {
     $dashboardError = 'Sebagian ringkasan tidak dapat dibaca dari database.';
 }
@@ -190,7 +183,7 @@ $adminName = htmlspecialchars((string) ($_SESSION['username'] ?? 'Admin'), ENT_Q
                     <div class="fw-bold">Foto Galeri</div>
                     <div class="small" style="color: #2c3e35;"><?= htmlspecialchars($galleryNote, ENT_QUOTES, 'UTF-8') ?></div>
                 </div>
-                <span class="sj-stat-big"><?= $jumlah_gallery_db > 0 ? $jumlah_gallery_db : $staticGalleryCount ?></span>
+                <span class="sj-stat-big"><?= $jumlah_gallery_db ?></span>
             </div>
         </div>
 
