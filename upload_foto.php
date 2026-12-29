@@ -1,47 +1,37 @@
 <?php
 function upload_foto($File)
 {
-    $uploadOk = 1;
-    $hasil = array();
-    $message = '';
+    $gagal = fn($pesan) => ['status' => false, 'message' => $pesan];
 
-    $FileName = $File['name'];
-    $TmpLocation = $File['tmp_name'];
-    $FileSize = $File['size'];
-
-    $FileExt = explode('.', $FileName);
-    $FileExt = strtolower(end($FileExt));
-
-    $Allowed = array('jpg', 'png', 'gif', 'jpeg');
-
-    if ($FileSize > 500000) {
-        $message .= "Sorry, your file is too large, max 500KB. ";
-        $uploadOk = 0;
+    $error = $File['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+        return $gagal("Sorry, your file is too large, max 500KB.");
+    }
+    if ($error !== UPLOAD_ERR_OK) {
+        return $gagal("Sorry, there was an error uploading your file.");
+    }
+    if ($File['size'] > 500000) {
+        return $gagal("Sorry, your file is too large, max 500KB.");
     }
 
-    if (!in_array($FileExt, $Allowed)) {
-        $message .= "Sorry, only JPG, JPEG, PNG & GIF files are allowed. ";
-        $uploadOk = 0;
+    $FileExt = strtolower(pathinfo($File['name'], PATHINFO_EXTENSION));
+    if (!in_array($FileExt, ['jpg', 'jpeg', 'png', 'gif'], true)) {
+        return $gagal("Sorry, only JPG, JPEG, PNG & GIF files are allowed.");
     }
 
-    if ($uploadOk == 0) {
-        $message .= "Sorry, your file was not uploaded. ";
-        $hasil['status'] = false;
-    } else {
-        $NewName = date("YmdHis") . '.' . $FileExt;
-        $UploadDestination = "assets/images/" . $NewName;
-
-        if (move_uploaded_file($TmpLocation, $UploadDestination)) {
-            $message .= $NewName;
-            $hasil['status'] = true;
-        } else {
-            $message .= "Sorry, there was an error uploading your file. ";
-            $hasil['status'] = false;
-        }
+    // Periksa isi file, bukan hanya namanya (menolak script yang diganti ekstensinya)
+    $info = @getimagesize($File['tmp_name']);
+    $jenis = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif'];
+    if ($info === false || !isset($jenis[$info[2]])) {
+        return $gagal("Sorry, the file is not a valid image.");
     }
 
-    $hasil['message'] = $message;
-    return $hasil;
+    // Ekstensi mengikuti isi file; nama acak supaya tidak bentrok
+    $NewName = date("YmdHis") . '_' . bin2hex(random_bytes(4)) . '.' . $jenis[$info[2]];
+
+    if (!move_uploaded_file($File['tmp_name'], __DIR__ . '/assets/images/' . $NewName)) {
+        return $gagal("Sorry, there was an error uploading your file.");
+    }
+
+    return ['status' => true, 'message' => $NewName];
 }
-?>
-

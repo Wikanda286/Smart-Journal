@@ -8,11 +8,16 @@ if (!isset($_SESSION['username'])) {
 }
 
 $page = $_GET['page'] ?? 'dashboard';
-if ($page !== 'dashboard' && $page !== 'article') {
+if (!in_array($page, ['dashboard', 'article', 'gallery'], true)) {
     $page = 'dashboard';
 }
 
-$pageTitle = $page === 'article' ? 'Kelola Jurnal' : 'Dashboard';
+$pageTitle = ['dashboard' => 'Dashboard', 'article' => 'Kelola Jurnal', 'gallery' => 'Kelola Galeri'][$page];
+$pageLead = [
+    'dashboard' => 'Ringkasan catatan jurnal dan pintasan pengelolaan konten.',
+    'article'   => 'Tambah, perbarui, cari, atau hapus artikel jurnal harian Anda.',
+    'gallery'   => 'Tambah, perbarui, atau hapus foto galeri.',
+][$page];
 $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
@@ -69,6 +74,9 @@ $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UT
                             <a class="nav-link sj-nav-link<?= $page === 'article' ? ' active' : '' ?>" href="admin.php?page=article"<?= $page === 'article' ? ' aria-current="page"' : '' ?>>Kelola Jurnal</a>
                         </li>
                         <li class="nav-item">
+                            <a class="nav-link sj-nav-link<?= $page === 'gallery' ? ' active' : '' ?>" href="admin.php?page=gallery"<?= $page === 'gallery' ? ' aria-current="page"' : '' ?>>Gallery</a>
+                        </li>
+                        <li class="nav-item">
                             <a class="nav-link sj-nav-link" href="index.php" target="_blank" rel="noopener noreferrer">Lihat Situs</a>
                         </li>
                         <li class="nav-item d-none d-lg-block ms-lg-1">
@@ -93,9 +101,7 @@ $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UT
         <div class="container">
             <h1><?= $pageTitle ?></h1>
             <p class="sj-section-lead mt-2 mb-0">
-                <?= $page === 'article'
-                    ? 'Tambah, perbarui, cari, atau hapus artikel jurnal harian Anda.'
-                    : 'Ringkasan catatan jurnal dan pintasan pengelolaan konten.' ?>
+                <?= $pageLead ?>
             </p>
         </div>
     </section>
