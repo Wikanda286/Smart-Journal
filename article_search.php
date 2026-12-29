@@ -1,10 +1,26 @@
 <?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (!isset($_SESSION['username'])) {
+    http_response_code(401);
+    exit('<div class="sj-state-box is-error" role="alert"><p class="mb-0 fw-semibold">Sesi habis, silakan login kembali.</p></div>');
+}
+
 include "koneksi.php";
 
-$keyword = trim((string) ($_POST['keyword'] ?? ''));
+$e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$keyword = is_string($_POST['keyword'] ?? null) ? trim($_POST['keyword']) : '';
 
-$sql = "SELECT * FROM article
-        WHERE judul LIKE ? OR isi LIKE ? OR tanggal LIKE ? OR username LIKE ?
+// Cek dukungan kolom soft-delete agar tetap aman di skema DB lama maupun baru.
+$colCheck = $conn->query("SHOW COLUMNS FROM `article` LIKE 'deleted_at'");
+$hasDeletedAt = ($colCheck instanceof mysqli_result && $colCheck->num_rows > 0);
+$deletedFilter = $hasDeletedAt ? 'deleted_at IS NULL AND ' : '';
+
+$sql = "SELECT id, judul, isi, gambar, tanggal, username, mood, mood_word, ai_status, ai_error
+        FROM article
+        WHERE {$deletedFilter}(judul LIKE ? OR isi LIKE ? OR tanggal LIKE ? OR username LIKE ?)
         ORDER BY tanggal DESC";
 
 $stmt = $conn->prepare($sql);
@@ -13,12 +29,17 @@ $stmt->bind_param("ssss", $search, $search, $search, $search);
 $stmt->execute();
 
 $hasil = $stmt->get_result();
+$articles = [];
+while ($row = $hasil->fetch_assoc()) {
+    $articles[] = $row;
+}
+$stmt->close();
 
-if ($hasil->num_rows === 0) {
+if ($articles === []) {
     if ($keyword !== '') {
         echo '<div class="sj-state-box">';
         echo '<h3 class="h5 fw-bold mb-2">Artikel tidak ditemukan</h3>';
-        echo '<p class="mb-0" style="color: var(--sj-ink-muted);">Tidak ada artikel yang cocok dengan kata kunci "' . htmlspecialchars($keyword, ENT_QUOTES, 'UTF-8') . '".</p>';
+        echo '<p class="mb-0" style="color: var(--sj-ink-muted);">Tidak ada artikel yang cocok dengan kata kunci "' . $e($keyword) . '".</p>';
         echo '</div>';
     } else {
         echo '<div class="sj-state-box">';
@@ -29,15 +50,55 @@ if ($hasil->num_rows === 0) {
     exit;
 }
 
+// Ambil tag tiap artikel dari relasi many-to-many (tags / article_tags) jika tabel tersedia.
+$tagsByArticle = [];
+$hasTagsTable = ($conn->query("SHOW TABLES LIKE 'tags'")->num_rows > 0);
+$hasPivotTable = ($conn->query("SHOW TABLES LIKE 'article_tags'")->num_rows > 0);
+
+if ($hasTagsTable && $hasPivotTable) {
+    $tagStmt = $conn->prepare(
+        "SELECT t.name
+         FROM article_tags at
+         JOIN tags t ON t.id = at.tag_id
+         WHERE at.article_id = ?
+         ORDER BY t.name"
+    );
+    foreach ($articles as $article) {
+        $articleId = (int) $article['id'];
+        $tagStmt->bind_param("i", $articleId);
+        $tagStmt->execute();
+        $tagRows = $tagStmt->get_result();
+        $tags = [];
+        while ($tagRow = $tagRows->fetch_assoc()) {
+            $tags[] = (string) $tagRow['name'];
+        }
+        $tagsByArticle[$articleId] = $tags;
+    }
+    $tagStmt->close();
+}
+
+$statusBadges = [
+    'belum'  => ['label' => 'Belum', 'class' => 'text-bg-secondary'],
+    'sukses' => ['label' => 'Sukses', 'class' => 'text-bg-success'],
+    'manual' => ['label' => 'Manual', 'class' => 'text-bg-info'],
+    'gagal'  => ['label' => 'Gagal', 'class' => 'text-bg-danger'],
+];
+
+$moodBadges = [
+    'positif' => ['label' => 'Positif', 'class' => 'text-bg-success'],
+    'netral'  => ['label' => 'Netral', 'class' => 'text-bg-secondary'],
+    'negatif' => ['label' => 'Negatif', 'class' => 'text-bg-warning'],
+];
+
 $no = 1;
-while ($row = $hasil->fetch_assoc()) {
-    $id = (int) $row["id"];
-    $judulSafe = htmlspecialchars((string) $row["judul"], ENT_QUOTES, 'UTF-8');
-    $isiSafe = htmlspecialchars((string) $row["isi"], ENT_QUOTES, 'UTF-8');
-    $tanggalSafe = htmlspecialchars((string) $row["tanggal"], ENT_QUOTES, 'UTF-8');
-    $userSafe = htmlspecialchars((string) ($row["username"] ?? 'Admin'), ENT_QUOTES, 'UTF-8');
-    $gambarRaw = (string) ($row["gambar"] ?? '');
-    $gambarSafe = htmlspecialchars($gambarRaw, ENT_QUOTES, 'UTF-8');
+foreach ($articles as $row):
+    $id = (int) $row['id'];
+    $judulSafe = $e($row['judul'] ?? '');
+    $isiSafe = $e($row['isi'] ?? '');
+    $tanggalSafe = $e($row['tanggal'] ?? '');
+    $userSafe = $e($row['username'] ?? 'Admin');
+    $gambarRaw = (string) ($row['gambar'] ?? '');
+    $gambarSafe = $e($gambarRaw);
 
     $imgPath = '';
     if ($gambarRaw !== '') {
@@ -48,17 +109,22 @@ while ($row = $hasil->fetch_assoc()) {
         }
     }
 
-    $moodInfo = '';
-    if (!empty($row['mood'])) {
-        $moodInfo = ' · ' . ucfirst(htmlspecialchars((string) $row['mood'], ENT_QUOTES, 'UTF-8'));
-        if (!empty($row['mood_word'])) {
-            $moodInfo .= ', ' . htmlspecialchars((string) $row['mood_word'], ENT_QUOTES, 'UTF-8');
-        }
-    }
+    $tags = $tagsByArticle[$id] ?? [];
+    $aiStatus = strtolower(trim((string) ($row['ai_status'] ?? 'belum')));
+    $statusBadge = $statusBadges[$aiStatus] ?? $statusBadges['belum'];
+    $mood = strtolower(trim((string) ($row['mood'] ?? '')));
+    $moodBadge = $moodBadges[$mood] ?? null;
+    $moodWord = (string) ($row['mood_word'] ?? '');
+    $aiError = (string) ($row['ai_error'] ?? '');
 ?>
-    <article class="sj-admin-row">
+    <article class="sj-admin-row flex-wrap flex-lg-nowrap"
+        data-article-id="<?= $id ?>"
+        data-judul="<?= $judulSafe ?>"
+        data-tags="<?= $e(implode(', ', $tags)) ?>"
+        data-mood="<?= $e($mood) ?>"
+        data-mood-word="<?= $e($moodWord) ?>">
         <?php if ($imgPath !== ''): ?>
-            <img src="<?= htmlspecialchars($imgPath, ENT_QUOTES, 'UTF-8') ?>" width="72" height="54" class="sj-admin-thumb" loading="lazy" alt="Thumbnail <?= $judulSafe ?>">
+            <img src="<?= $e($imgPath) ?>" width="72" height="54" class="sj-admin-thumb" loading="lazy" alt="Thumbnail <?= $judulSafe ?>">
         <?php else: ?>
             <div class="sj-admin-thumb d-flex align-items-center justify-content-center fw-bold small" style="color: #17261f;" aria-hidden="true">
                 #<?= $no ?>
@@ -68,14 +134,45 @@ while ($row = $hasil->fetch_assoc()) {
         <div class="sj-admin-info">
             <h3 class="sj-admin-title"><?= $judulSafe ?></h3>
             <p class="sj-admin-meta">
-                <?= $tanggalSafe ?> &middot; oleh <?= $userSafe ?><?= $moodInfo ?>
+                <?= $tanggalSafe ?> &middot; oleh <?= $userSafe ?>
             </p>
-            <p class="mb-0 mt-1 small" style="color: var(--sj-ink-primary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+            <p class="mb-2 mt-1 small" style="color: var(--sj-ink-primary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
                 <?= $isiSafe ?>
             </p>
+
+            <div class="d-flex flex-wrap align-items-center gap-1">
+                <span class="badge rounded-pill <?= $statusBadge['class'] ?>">AI: <?= $statusBadge['label'] ?></span>
+
+                <?php if ($moodBadge !== null): ?>
+                    <span class="badge rounded-pill <?= $moodBadge['class'] ?>">
+                        <?= $moodBadge['label'] ?><?= $moodWord !== '' ? ': ' . $e($moodWord) : '' ?>
+                    </span>
+                <?php else: ?>
+                    <span class="badge rounded-pill text-bg-light border text-muted">Mood: -</span>
+                <?php endif; ?>
+
+                <?php if (!empty($tags)): ?>
+                    <?php foreach ($tags as $tag): ?>
+                        <span class="badge rounded-pill text-bg-light border text-dark">#<?= $e($tag) ?></span>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <span class="small ms-1" style="color: var(--sj-ink-muted);">Belum ada tag</span>
+                <?php endif; ?>
+            </div>
+
+            <?php if ($aiError !== ''): ?>
+                <div class="small text-danger mt-1"><?= $e($aiError) ?></div>
+            <?php endif; ?>
         </div>
 
-        <div class="sj-admin-actions">
+        <div class="sj-admin-actions flex-wrap justify-content-lg-end">
+            <button type="button" class="sj-btn sj-btn-forest btn-analyze-ai" data-action="analyze" data-article-id="<?= $id ?>" aria-label="Analisis AI untuk artikel <?= $judulSafe ?>">
+                <span class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                <span class="btn-label">Analisis AI</span>
+            </button>
+            <button type="button" class="sj-btn sj-btn-sage btn-manual-ai" data-action="manual" data-article-id="<?= $id ?>" title="Isi tag dan mood secara manual" aria-label="Input manual tag dan mood untuk <?= $judulSafe ?>">
+                Manual
+            </button>
             <button type="button" class="sj-btn sj-btn-surface" data-bs-toggle="modal" data-bs-target="#modalEdit<?= $id ?>" aria-label="Edit artikel <?= $judulSafe ?>">
                 Edit
             </button>
@@ -113,7 +210,7 @@ while ($row = $hasil->fetch_assoc()) {
                         <?php if ($imgPath !== ''): ?>
                             <div class="mb-2">
                                 <span class="sj-label">Gambar Saat Ini</span>
-                                <img src="<?= htmlspecialchars($imgPath, ENT_QUOTES, 'UTF-8') ?>" width="240" height="150" class="rounded-4 mt-1" style="max-height: 150px; width: auto; object-fit: cover;" alt="Gambar saat ini untuk <?= $judulSafe ?>">
+                                <img src="<?= $e($imgPath) ?>" width="240" height="150" class="rounded-4 mt-1" style="max-height: 150px; width: auto; object-fit: cover;" alt="Gambar saat ini untuk <?= $judulSafe ?>">
                             </div>
                         <?php endif; ?>
                     </div>
@@ -150,5 +247,5 @@ while ($row = $hasil->fetch_assoc()) {
     </div>
 <?php
     $no++;
-}
+endforeach;
 ?>
