@@ -15,17 +15,15 @@ $userInput = "";
 $passInput = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $userInput = trim($_POST["user"] ?? "");
-    $passInput = $_POST["pass"] ?? "";
+    $userInput = is_string($_POST["user"] ?? null) ? trim($_POST["user"]) : "";
+    $passInput = is_string($_POST["pass"] ?? null) ? $_POST["pass"] : "";
 
     if ($userInput == "" || $passInput == "") {
         $pesan = "Username dan Password tidak boleh kosong.";
     } else {
         try {
-            $pw = md5($passInput);
-
-            $stmt = $conn->prepare("SELECT username FROM user WHERE username=? AND password=?");
-            $stmt->bind_param("ss", $userInput, $pw);
+            $stmt = $conn->prepare("SELECT id, username, password FROM user WHERE username = ? LIMIT 1");
+            $stmt->bind_param("s", $userInput);
             $stmt->execute();
 
             $hasil = $stmt->get_result();
@@ -34,12 +32,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $stmt->close();
             $conn->close();
 
-            if (!empty($row)) {
+            if ($row && password_verify($passInput, $row["password"])) {
+                session_regenerate_id(true);
                 $_SESSION["username"] = $row["username"];
                 header("Location: admin.php");
                 exit;
             } else {
-                $pesan = "Username atau Password salah.";
+                $pesan = "Username atau Password salah!";
             }
         } catch (Throwable $e) {
             $pesan = "Tabel akun belum tersedia atau koneksi database bermasalah.";
@@ -158,7 +157,6 @@ $hariIniLabel = date('j') . ' ' . $bulanNama[(int) date('n')] . ' ' . date('Y');
                                 type="password"
                                 name="pass"
                                 id="pass"
-                                value="<?= htmlspecialchars($passInput, ENT_QUOTES, 'UTF-8') ?>"
                                 autocomplete="current-password"
                                 class="sj-input"
                                 placeholder="Masukkan password"
