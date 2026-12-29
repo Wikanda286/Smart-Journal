@@ -1,3 +1,10 @@
+<?php
+// Hanya boleh dijalankan lewat admin.php (sesi login + koneksi sudah tersedia)
+if (!isset($_SESSION['username'], $conn)) {
+    header("Location: admin.php");
+    exit;
+}
+?>
 <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
     <div>
         <button type="button" class="sj-btn sj-btn-accent" data-bs-toggle="modal" data-bs-target="#modalTambah">
@@ -320,99 +327,104 @@
 </script>
 
 <?php
-include "upload_foto.php";
+include_once "upload_foto.php";
+
+// Tampilkan alert lalu kembali ke halaman artikel
+function selesai_artikel($pesan)
+{
+    $pesan = json_encode($pesan, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+    echo "<script>alert($pesan); document.location='admin.php?page=article';</script>";
+    exit;
+}
+
+// Hapus file gambar lama ketika diganti (tidak dipakai saat soft delete)
+function hapus_file_gambar($nama)
+{
+    $nama = basename((string) $nama);
+    if ($nama == '') {
+        return;
+    }
+    foreach (["assets/images/", "img/"] as $folder) {
+        if (is_file($folder . $nama)) {
+            unlink($folder . $nama);
+            return;
+        }
+    }
+}
 
 if (isset($_POST['simpan'])) {
-    $judul = $_POST['judul'];
-    $isi = $_POST['isi'];
-    $tanggal = date("Y-m-d H:i:s");
+    $judul = is_string($_POST['judul'] ?? null) ? trim($_POST['judul']) : '';
+    $isi = is_string($_POST['isi'] ?? null) ? trim($_POST['isi']) : '';
     $username = $_SESSION['username'];
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : null;
     $gambar = '';
-    $nama_gambar = $_FILES['gambar']['name'];
+    $gambar_lama = '';
 
-    if ($nama_gambar != '') {
-        $cek_upload = upload_foto($_FILES["gambar"]);
+    if ($judul == '' || $isi == '') {
+        selesai_artikel('Judul dan isi tidak boleh kosong');
+    }
 
-        if ($cek_upload['status']) {
-            $gambar = $cek_upload['message'];
-        } else {
-            echo "<script>
-                alert(" . json_encode($cek_upload['message']) . ");
-                document.location='admin.php?page=article';
-            </script>";
-            die;
+    // Nama gambar lama dibaca dari database, bukan dari isian form
+    if ($id !== null) {
+        $stmt = $conn->prepare("SELECT gambar FROM article WHERE id = ? AND deleted_at IS NULL");
+        $stmt->bind_param("i", $id);
+        $stmt->execute();
+        $lama = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$lama) {
+            selesai_artikel('Artikel tidak ditemukan');
         }
+        $gambar_lama = (string) $lama['gambar'];
+        $gambar = $gambar_lama;
     }
 
-    if (isset($_POST['id'])) {
-        $id = $_POST['id'];
-
-        if ($nama_gambar == '') {
-            $gambar = $_POST['gambar_lama'];
-        } else {
-            if ($_POST['gambar_lama'] != '') {
-                if (file_exists("assets/images/" . $_POST['gambar_lama'])) {
-                    unlink("assets/images/" . $_POST['gambar_lama']);
-                } elseif (file_exists("img/" . $_POST['gambar_lama'])) {
-                    unlink("img/" . $_POST['gambar_lama']);
-                }
-            }
+    $ada_upload = ($_FILES['gambar']['name'] ?? '') != '';
+    if ($ada_upload) {
+        $cek_upload = upload_foto($_FILES['gambar']);
+        if (!$cek_upload['status']) {
+            selesai_artikel($cek_upload['message']);
         }
-
-        $stmt = $conn->prepare("UPDATE article SET judul = ?, isi = ?, gambar = ?, tanggal = ?, username = ? WHERE id = ?");
-        $stmt->bind_param("sssssi", $judul, $isi, $gambar, $tanggal, $username, $id);
-        $simpan = $stmt->execute();
-    } else {
-        $stmt = $conn->prepare("INSERT INTO article (judul, isi, gambar, tanggal, username) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssss", $judul, $isi, $gambar, $tanggal, $username);
-        $simpan = $stmt->execute();
+        $gambar = $cek_upload['message'];
     }
 
-    if ($simpan) {
-        echo "<script>
-            alert('Simpan data sukses');
-            document.location='admin.php?page=article';
-        </script>";
-    } else {
-        echo "<script>
-            alert('Simpan data gagal');
-            document.location='admin.php?page=article';
-        </script>";
+    try {
+        if ($id !== null) {
+            // tanggal & username (penulis asli) dipertahankan; jejak edit masuk updated_*
+            $stmt = $conn->prepare("UPDATE article SET judul = ?, isi = ?, gambar = ?, updated_at = NOW(), updated_by = ? WHERE id = ? AND deleted_at IS NULL");
+            $stmt->bind_param("ssssi", $judul, $isi, $gambar, $username, $id);
+        } else {
+            $tanggal = date("Y-m-d H:i:s");
+            $stmt = $conn->prepare("INSERT INTO article (judul, isi, gambar, tanggal, username, ai_status, created_at, created_by) VALUES (?, ?, ?, ?, ?, 'belum', NOW(), ?)");
+            $stmt->bind_param("ssssss", $judul, $isi, $gambar, $tanggal, $username, $username);
+        }
+        $stmt->execute();
+        $stmt->close();
+    } catch (mysqli_sql_exception $e) {
+        error_log('Simpan artikel gagal: ' . $e->getMessage());
+        if ($ada_upload) {
+            hapus_file_gambar($gambar);
+        }
+        selesai_artikel('Simpan data gagal');
     }
 
-    $stmt->close();
-    $conn->close();
+    if ($ada_upload && $gambar_lama != '') {
+        hapus_file_gambar($gambar_lama);
+    }
+    selesai_artikel('Simpan data sukses');
 }
 
 if (isset($_POST['hapus'])) {
-    $id = $_POST['id'];
-    $gambar = $_POST['gambar'];
+    $id = (int) ($_POST['id'] ?? 0);
+    $username = $_SESSION['username'];
 
-    if ($gambar != '') {
-        if (file_exists("assets/images/" . $gambar)) {
-            unlink("assets/images/" . $gambar);
-        } elseif (file_exists("img/" . $gambar)) {
-            unlink("img/" . $gambar);
-        }
-    }
-
-    $stmt = $conn->prepare("DELETE FROM article WHERE id = ?");
-    $stmt->bind_param("i", $id);
-    $hapus = $stmt->execute();
-
-    if ($hapus) {
-        echo "<script>
-            alert('Hapus data sukses');
-            document.location='admin.php?page=article';
-        </script>";
-    } else {
-        echo "<script>
-            alert('Hapus data gagal');
-            document.location='admin.php?page=article';
-        </script>";
-    }
-
+    // Soft delete: baris dan file gambar tetap disimpan
+    $stmt = $conn->prepare("UPDATE article SET deleted_at = NOW(), deleted_by = ? WHERE id = ? AND deleted_at IS NULL");
+    $stmt->bind_param("si", $username, $id);
+    $stmt->execute();
+    $terhapus = $stmt->affected_rows > 0;
     $stmt->close();
-    $conn->close();
+
+    selesai_artikel($terhapus ? 'Hapus data sukses' : 'Hapus data gagal');
 }
 ?>
