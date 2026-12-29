@@ -18,14 +18,9 @@ $bulanNama = [
 $tanggalLengkap = $hariNama[(int) date('w')] . ', ' . date('j') . ' ' . $bulanNama[$nowMonth] . ' ' . $nowYear;
 
 try {
-    $hasDeletedAt = false;
-    $colCheck = $conn->query("SHOW COLUMNS FROM `article` LIKE 'deleted_at'");
-    if ($colCheck instanceof mysqli_result && $colCheck->num_rows > 0) {
-        $hasDeletedAt = true;
-    }
-    $whereClause = $hasDeletedAt ? 'WHERE deleted_at IS NULL' : '';
-
-    $hasil1 = $conn->query("SELECT * FROM article {$whereClause} ORDER BY tanggal DESC");
+    $stmt = $conn->prepare("SELECT * FROM article WHERE deleted_at IS NULL ORDER BY tanggal DESC");
+    $stmt->execute();
+    $hasil1 = $stmt->get_result();
     if ($hasil1 instanceof mysqli_result) {
         $jumlah_article = $hasil1->num_rows;
         while ($r = $hasil1->fetch_assoc()) {

@@ -13,14 +13,9 @@ include "koneksi.php";
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $keyword = is_string($_POST['keyword'] ?? null) ? trim($_POST['keyword']) : '';
 
-// Cek dukungan kolom soft-delete agar tetap aman di skema DB lama maupun baru.
-$colCheck = $conn->query("SHOW COLUMNS FROM `article` LIKE 'deleted_at'");
-$hasDeletedAt = ($colCheck instanceof mysqli_result && $colCheck->num_rows > 0);
-$deletedFilter = $hasDeletedAt ? 'deleted_at IS NULL AND ' : '';
-
 $sql = "SELECT id, judul, isi, gambar, tanggal, username, mood, mood_word, ai_status, ai_error
         FROM article
-        WHERE {$deletedFilter}(judul LIKE ? OR isi LIKE ? OR tanggal LIKE ? OR username LIKE ?)
+        WHERE deleted_at IS NULL AND (judul LIKE ? OR isi LIKE ? OR tanggal LIKE ? OR username LIKE ?)
         ORDER BY tanggal DESC";
 
 $stmt = $conn->prepare($sql);
@@ -193,7 +188,6 @@ foreach ($articles as $row):
                 <form method="post" action="" enctype="multipart/form-data">
                     <div class="modal-body">
                         <input type="hidden" name="id" value="<?= $id ?>">
-                        <input type="hidden" name="gambar_lama" value="<?= $gambarSafe ?>">
 
                         <div class="mb-3">
                             <label for="editJudul<?= $id ?>" class="sj-label">Judul</label>
@@ -235,7 +229,6 @@ foreach ($articles as $row):
                     <div class="modal-body">
                         <p class="mb-0">Yakin akan menghapus artikel <strong><?= $judulSafe ?></strong>? Tindakan ini tidak dapat dibatalkan.</p>
                         <input type="hidden" name="id" value="<?= $id ?>">
-                        <input type="hidden" name="gambar" value="<?= $gambarSafe ?>">
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="sj-btn sj-btn-sage" data-bs-dismiss="modal">Batal</button>
