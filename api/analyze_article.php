@@ -1,6 +1,6 @@
 <?php
 /**
- * Endpoint AJAX JSON untuk analisis AI artikel jurnal & jalur fallback manual.
+ * Endpoint AJAX JSON untuk analisis AI artikel jurnal.
  * Mendukung POST action=analyze dan action=manual (khusus sesi admin login).
  */
 
