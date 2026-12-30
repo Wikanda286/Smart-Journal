@@ -175,7 +175,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16251',
         'peran'           => 'Backend AI',
         'inisial'         => 'AR',
-        'foto'            => '',
+        'foto'            => 'assets/images/dika.jpg',
         'tanggung_jawab'  => 'services/ai_service.php, api/analyze_article.php, integrasi Gemini API (gemini-3.5-flash-lite), prompt & JSON mode, validasi respons, penanganan error (503/429/timeout), fallback, simpan tag & mood, pencatatan ai_logs',
     ],
     [
@@ -183,7 +183,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16285',
         'peran'           => 'Backend Aplikasi',
         'inisial'         => 'NB',
-        'foto'            => '',
+        'foto'            => 'assets/.jpg',
         'tanggung_jawab'  => 'koneksi.php, login.php (password_verify()), dashboard.php, CRUD article & gallery, article_search.php, upload_foto.php, audit columns & soft delete (WHERE deleted_at IS NULL), prepared statement',
     ],
     [
@@ -191,7 +191,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16286',
         'peran'           => 'Frontend',
         'inisial'         => 'NA',
-        'foto'            => '',
+        'foto'            => 'assets/images/naylla.JPEG',
         'tanggung_jawab'  => 'index.php (tampilan tag, filter tag publik, kalender mood bulanan, galeri dinamis), tombol Analisis AI & form input manual fallback di article.php, interaksi AJAX (jquery-3.7.1.min.js lokal), escape output HTML (htmlspecialchars())',
     ],
 ];
