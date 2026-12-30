@@ -7,12 +7,10 @@ if (!isset($_SESSION['username'], $conn)) {
 
 include_once "upload_foto.php";
 
-// Tampilkan alert lalu kembali ke halaman galeri
-function selesai_gallery($pesan)
+// Simpan notifikasi ke sesi lalu kembali ke halaman galeri (Post-Redirect-Get)
+function selesai_gallery(string $pesan, string $tipe = 'success'): void
 {
-    $pesan = json_encode($pesan, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
-    echo "<script>alert($pesan); document.location='admin.php?page=gallery';</script>";
-    exit;
+    selesai_admin('gallery', $pesan, $tipe);
 }
 
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
@@ -28,7 +26,7 @@ if (isset($_POST['simpan'])) {
     $gambar = '';
 
     if ($judul == '') {
-        selesai_gallery('Judul tidak boleh kosong');
+        selesai_gallery('Judul tidak boleh kosong', 'danger');
     }
 
     if ($id !== null) {
@@ -39,7 +37,7 @@ if (isset($_POST['simpan'])) {
         $stmt->close();
 
         if (!$lama) {
-            selesai_gallery('Foto tidak ditemukan');
+            selesai_gallery('Foto tidak ditemukan', 'danger');
         }
         $gambar = $lama['gambar'];
     }
@@ -48,11 +46,11 @@ if (isset($_POST['simpan'])) {
     if ($ada_upload) {
         $cek_upload = upload_foto($_FILES['gambar']);
         if (!$cek_upload['status']) {
-            selesai_gallery($cek_upload['message']);
+            selesai_gallery($cek_upload['message'], 'danger');
         }
         $gambar = $cek_upload['message'];
     } elseif ($id === null) {
-        selesai_gallery('Pilih file foto terlebih dahulu');
+        selesai_gallery('Pilih file foto terlebih dahulu', 'danger');
     }
 
     try {
@@ -72,7 +70,7 @@ if (isset($_POST['simpan'])) {
             // Baris gagal tersimpan, jadi file yang baru diunggah dibuang
             @unlink(__DIR__ . '/assets/images/' . basename($gambar));
         }
-        selesai_gallery('Simpan data gagal');
+        selesai_gallery('Simpan data gagal', 'danger');
     }
 
     selesai_gallery('Simpan data sukses');
@@ -89,7 +87,7 @@ if (isset($_POST['hapus'])) {
     $terhapus = $stmt->affected_rows > 0;
     $stmt->close();
 
-    selesai_gallery($terhapus ? 'Hapus data sukses' : 'Hapus data gagal');
+    selesai_gallery($terhapus ? 'Hapus data sukses' : 'Hapus data gagal', $terhapus ? 'success' : 'danger');
 }
 
 $stmt = $conn->prepare("SELECT id, judul, gambar, alt_text, kategori, created_at, created_by FROM gallery WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC");

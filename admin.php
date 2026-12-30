@@ -1,4 +1,5 @@
 <?php
+ob_start();
 session_start();
 include "koneksi.php";
 
@@ -19,6 +20,28 @@ $pageLead = [
     'gallery'   => 'Tambah, perbarui, atau hapus foto galeri.',
 ][$page];
 $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UTF-8');
+
+// Pola Post-Redirect-Get: simpan notifikasi di sesi, lalu tampilkan sekali di modal Bootstrap.
+function selesai_admin(string $halaman, string $pesan, string $tipe = 'success'): void
+{
+    $_SESSION['flash'] = [
+        'type'    => $tipe === 'danger' ? 'danger' : 'success',
+        'message' => $pesan,
+    ];
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    header('Location: admin.php?page=' . $halaman, true, 303);
+    exit;
+}
+
+$flash = isset($_SESSION['flash']) && is_array($_SESSION['flash']) ? $_SESSION['flash'] : null;
+unset($_SESSION['flash']);
+$flashType = ($flash !== null && ($flash['type'] ?? '') === 'danger') ? 'danger' : 'success';
+$flashMessage = $flash !== null ? trim((string) ($flash['message'] ?? '')) : '';
+$flashAttr = $flashMessage !== ''
+    ? ' data-flash-type="' . $flashType . '" data-flash-message="' . htmlspecialchars($flashMessage, ENT_QUOTES, 'UTF-8') . '"'
+    : '';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -26,7 +49,7 @@ $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UT
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= $pageTitle ?> | Admin Daily Journal</title>
+    <title>Smart Journal | <?= $pageTitle ?> (Proyek Akhir PBW 2026)</title>
     <link rel="icon" href="assets/images/logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,7 +75,7 @@ $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UT
             <nav class="navbar navbar-expand-lg sj-navbar" aria-label="Navigasi admin">
                 <a class="sj-brand" href="admin.php?page=dashboard">
                     <img src="assets/images/logo.png" alt="" width="32" height="32" class="sj-brand-logo" aria-hidden="true">
-                    <span>Daily Journal</span>
+                    <span>Smart Journal</span>
                 </a>
 
                 <div class="d-flex align-items-center gap-2 d-lg-none">
@@ -115,22 +138,39 @@ $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UT
     <footer class="sj-footer">
         <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div class="d-flex flex-wrap gap-2">
-                <a href="https://www.instagram.com/wikandakk" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
-                    <i class="bi bi-instagram" aria-hidden="true"></i>
-                    <span>Instagram</span>
-                </a>
-                <a href="https://wa.me/6281324126834" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
-                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
-                    <span>WhatsApp</span>
-                </a>
-                <a href="https://github.com/Wikanda286" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
+                <a href="https://github.com/Wikanda286/Smart-Journal" target="_blank" rel="noopener noreferrer" class="sj-footer-pill">
                     <i class="bi bi-github" aria-hidden="true"></i>
-                    <span>GitHub</span>
+                    <span>Repositori Kelompok</span>
                 </a>
             </div>
-            <p class="mb-0 small">&copy; 2026 Daily Journal. ituan ❤️</p>
+            <p class="mb-0 small">Tim Smart Journal - UDINUS &copy; 2026</p>
         </div>
     </footer>
+
+    <!-- Modal Notifikasi Terpadu (dipakai article.php & gallery.php lewat flash session) -->
+    <div
+        class="modal fade sj-modal"
+        id="sjFlashModal"
+        tabindex="-1"
+        aria-labelledby="sjFlashModalTitle"
+        aria-hidden="true"<?= $flashAttr ?>
+    >
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5 fw-bold mb-0" id="sjFlashModalTitle">Notifikasi</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup notifikasi"></button>
+                </div>
+                <div class="modal-body d-flex align-items-start gap-3">
+                    <i id="sjFlashIcon" class="bi bi-check-circle-fill fs-3 sj-flash-icon is-success" aria-hidden="true"></i>
+                    <p id="sjFlashMessage" class="mb-0"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="sj-btn sj-btn-forest" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script src="assets/bootstrap/js/bootstrap.bundle.min.js" defer></script>
     <script>
@@ -160,6 +200,23 @@ $usernameSafe = htmlspecialchars((string) $_SESSION['username'], ENT_QUOTES, 'UT
                     syncThemeUI();
                 });
             });
+
+            // Tampilkan notifikasi flash sekali setelah halaman selesai dimuat (PRG)
+            var flashModal = document.getElementById('sjFlashModal');
+            if (flashModal && window.bootstrap) {
+                var flashMessage = flashModal.getAttribute('data-flash-message') || '';
+                if (flashMessage !== '') {
+                    var isDanger = flashModal.getAttribute('data-flash-type') === 'danger';
+                    var flashIcon = document.getElementById('sjFlashIcon');
+                    var flashTitle = document.getElementById('sjFlashModalTitle');
+                    var flashText = document.getElementById('sjFlashMessage');
+                    flashIcon.className = 'bi ' + (isDanger ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill') +
+                        ' fs-3 sj-flash-icon ' + (isDanger ? 'is-danger' : 'is-success');
+                    flashTitle.textContent = isDanger ? 'Tindakan Gagal' : 'Tindakan Berhasil';
+                    flashText.textContent = flashMessage;
+                    bootstrap.Modal.getOrCreateInstance(flashModal).show();
+                }
+            }
         });
     </script>
 </body>
