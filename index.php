@@ -686,19 +686,6 @@ $teamMembers = [
                 </div>
 
                 <div id="profileCarousel" class="carousel slide sj-profile-carousel" data-bs-ride="false" aria-roledescription="carousel" aria-label="Profil anggota tim Smart Journal">
-                    <div class="carousel-indicators">
-                        <?php foreach ($teamMembers as $idx => $member): ?>
-                            <button
-                                type="button"
-                                data-bs-target="#profileCarousel"
-                                data-bs-slide-to="<?= $idx ?>"
-                                class="<?= $idx === 0 ? 'active' : '' ?>"
-                                <?= $idx === 0 ? 'aria-current="true"' : '' ?>
-                                aria-label="Slide <?= $idx + 1 ?>: <?= sjEscape($member['nama']) ?>"
-                            ></button>
-                        <?php endforeach; ?>
-                    </div>
-
                     <div class="carousel-inner">
                         <?php foreach ($teamMembers as $idx => $member): ?>
                             <div
@@ -742,6 +729,19 @@ $teamMembers = [
                         <span class="sj-profile-control-icon" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
                         <span class="visually-hidden">Berikutnya</span>
                     </button>
+
+                    <div class="carousel-indicators">
+                        <?php foreach ($teamMembers as $idx => $member): ?>
+                            <button
+                                type="button"
+                                data-bs-target="#profileCarousel"
+                                data-bs-slide-to="<?= $idx ?>"
+                                class="<?= $idx === 0 ? 'active' : '' ?>"
+                                <?= $idx === 0 ? 'aria-current="true"' : '' ?>
+                                aria-label="Slide <?= $idx + 1 ?>: <?= sjEscape($member['nama']) ?>"
+                            ></button>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
             </div>
         </section>
