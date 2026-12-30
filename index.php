@@ -160,12 +160,14 @@ $workflowSteps = [
 ];
 
 // Data anggota tim mengikuti README.md (tanpa email atau nomor kontak pribadi).
+// 'foto': isi nama file gambar di assets/images/ untuk memakai foto; kosongkan untuk avatar inisial.
 $teamMembers = [
     [
         'nama'            => 'Muhamad Wikanda Mulyono',
         'nim'             => 'A11.2025.16262',
         'peran'           => 'PM, QA, dan Dokumentasi',
         'inisial'         => 'MW',
+        'foto'            => '',
         'tanggung_jawab'  => 'Pengelolaan jadwal dan repo, review integrasi, pengujian (termasuk uji tanpa AI), database.sql, INSTALL.md, dokumentasi teknis, user guide, dan slide',
     ],
     [
@@ -173,6 +175,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16251',
         'peran'           => 'Backend AI',
         'inisial'         => 'AR',
+        'foto'            => '',
         'tanggung_jawab'  => 'services/ai_service.php, api/analyze_article.php, integrasi Gemini API (gemini-3.5-flash-lite), prompt & JSON mode, validasi respons, penanganan error (503/429/timeout), fallback, simpan tag & mood, pencatatan ai_logs',
     ],
     [
@@ -180,6 +183,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16285',
         'peran'           => 'Backend Aplikasi',
         'inisial'         => 'NB',
+        'foto'            => '',
         'tanggung_jawab'  => 'koneksi.php, login.php (password_verify()), dashboard.php, CRUD article & gallery, article_search.php, upload_foto.php, audit columns & soft delete (WHERE deleted_at IS NULL), prepared statement',
     ],
     [
@@ -187,6 +191,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16286',
         'peran'           => 'Frontend',
         'inisial'         => 'NA',
+        'foto'            => '',
         'tanggung_jawab'  => 'index.php (tampilan tag, filter tag publik, kalender mood bulanan, galeri dinamis), tombol Analisis AI & form input manual fallback di article.php, interaksi AJAX (jquery-3.7.1.min.js lokal), escape output HTML (htmlspecialchars())',
     ],
 ];
@@ -694,9 +699,21 @@ $teamMembers = [
                                 aria-roledescription="slide"
                                 aria-label="<?= $idx + 1 ?> dari <?= count($teamMembers) ?>: <?= sjEscape($member['nama']) ?>"
                             >
+                                <?php
+                                $fotoFile = basename(trim((string) ($member['foto'] ?? '')));
+                                $fotoPath = $fotoFile !== '' && is_file('assets/images/' . $fotoFile)
+                                    ? 'assets/images/' . $fotoFile
+                                    : '';
+                                ?>
                                 <div class="row align-items-center g-4 g-lg-5">
                                     <div class="col-12 col-lg-4 text-center">
-                                        <div class="sj-team-avatar" aria-hidden="true"><?= sjEscape($member['inisial']) ?></div>
+                                        <div class="sj-team-avatar" aria-hidden="true">
+                                            <?php if ($fotoPath !== ''): ?>
+                                                <img src="<?= sjEscape($fotoPath) ?>" alt="" loading="lazy">
+                                            <?php else: ?>
+                                                <?= sjEscape($member['inisial']) ?>
+                                            <?php endif; ?>
+                                        </div>
                                         <p class="sj-team-role-badge mt-3 mb-0"><?= sjEscape($member['peran']) ?></p>
                                     </div>
                                     <div class="col-12 col-lg-8">
