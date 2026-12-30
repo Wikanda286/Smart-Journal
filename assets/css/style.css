@@ -571,6 +571,94 @@ textarea:disabled,
 }
 
 /* Mood Calendar Band (#123f32) */
+.sj-mood-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.sj-mood-nav-title {
+  flex: 1 1 190px;
+  text-align: center;
+}
+
+.sj-mood-nav-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.sj-mood-nav-btn:hover,
+.sj-mood-nav-btn:focus-visible {
+  background-color: var(--sj-ochre);
+  color: #17261f;
+  border-color: transparent;
+}
+
+.sj-mood-today-link,
+.sj-mood-today-hint {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #c9e2d2;
+}
+
+.sj-mood-today-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sj-mood-today-link:hover {
+  color: var(--sj-ochre);
+}
+
+.sj-mood-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.5rem;
+}
+
+.sj-mood-select {
+  min-height: 42px;
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--sj-radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background-color: var(--sj-bg-forest-cell);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  font-family: var(--sj-font-body);
+}
+
+.sj-mood-jump-btn {
+  min-height: 42px;
+  padding: 0.35rem 1.15rem;
+  border-radius: var(--sj-radius-pill);
+  border: 1px solid transparent;
+  background-color: var(--sj-ochre);
+  color: #17261f;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.sj-mood-jump-btn:hover {
+  background-color: var(--sj-ochre-hover);
+}
+
 .sj-mood-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -639,6 +727,7 @@ textarea:disabled,
   width: 12px;
   height: 12px;
   border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
   margin-right: 0.4rem;
   vertical-align: middle;
 }

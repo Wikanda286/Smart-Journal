@@ -3,8 +3,7 @@ $jumlah_article = 0;
 $artikelBulanIni = 0;
 $recentArticles = [];
 $jumlah_gallery_db = 0;
-$staticGalleryCount = count(glob('assets/images/sertif*.jpeg') ?: []);
-$galleryNote = 'Arsip foto bawaan aktif di galeri publik';
+$galleryNote = 'Belum ada foto aktif di galeri publik';
 $dashboardError = '';
 
 $nowMonth = (int) date('n');
@@ -39,8 +38,8 @@ try {
     $jumlah_gallery_db = (int) $galStmt->get_result()->fetch_row()[0];
     $galStmt->close();
     $galleryNote = $jumlah_gallery_db > 0
-        ? 'Aktif di database'
-        : 'Belum ada foto, halaman publik menampilkan ' . $staticGalleryCount . ' arsip bawaan';
+        ? 'Aktif di database dan tampil di galeri publik'
+        : 'Belum ada foto, galeri publik menampilkan kondisi kosong';
 } catch (Throwable $e) {
     $dashboardError = 'Sebagian ringkasan tidak dapat dibaca dari database.';
 }
