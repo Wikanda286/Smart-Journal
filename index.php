@@ -1,9 +1,16 @@
 <?php
 include "koneksi.php";
 
-function sjEscape(string $value): string
+function sjEscape($value): string
 {
-    return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+function sjLower(string $value): string
+{
+    return function_exists('mb_strtolower')
+        ? mb_strtolower($value, 'UTF-8')
+        : strtolower($value);
 }
 
 function sjTableExists(mysqli $conn, string $table): bool
@@ -25,14 +32,15 @@ $dbError = '';
 $articles = [];
 $allTags = [];
 $articleTagsMap = [];
+$articleHasDeletedAt = false;
 
 try {
     if (!sjTableExists($conn, 'article')) {
         $dbError = 'Tabel article belum tersedia di database. Import database.sql atau buat tabel article terlebih dahulu.';
     } else {
-        $hasDeletedAt = sjColumnExists($conn, 'article', 'deleted_at');
-        $whereClause = $hasDeletedAt ? 'WHERE deleted_at IS NULL' : '';
-        $sql = "SELECT * FROM article {$whereClause} ORDER BY tanggal DESC";
+        $articleHasDeletedAt = sjColumnExists($conn, 'article', 'deleted_at');
+        $whereClause = $articleHasDeletedAt ? 'WHERE deleted_at IS NULL' : '';
+        $sql = "SELECT * FROM article {$whereClause} ORDER BY tanggal DESC, id DESC";
         $hasil = $conn->query($sql);
 
         if ($hasil instanceof mysqli_result) {
@@ -42,21 +50,41 @@ try {
         }
 
         if (sjTableExists($conn, 'tags') && sjTableExists($conn, 'article_tags')) {
+            $tagConditions = [];
+            if ($articleHasDeletedAt) {
+                $tagConditions[] = 'a.deleted_at IS NULL';
+            }
+            if (sjColumnExists($conn, 'tags', 'deleted_at')) {
+                $tagConditions[] = 't.deleted_at IS NULL';
+            }
+            if (sjColumnExists($conn, 'article_tags', 'deleted_at')) {
+                $tagConditions[] = 'at.deleted_at IS NULL';
+            }
+            $tagWhere = $tagConditions !== [] ? 'WHERE ' . implode(' AND ', $tagConditions) : '';
             $tagSql = "SELECT at.article_id, t.name
                        FROM article_tags at
                        INNER JOIN tags t ON t.id = at.tag_id
+                       INNER JOIN article a ON a.id = at.article_id
+                       {$tagWhere}
                        ORDER BY t.name ASC";
             $tagRes = $conn->query($tagSql);
             if ($tagRes instanceof mysqli_result) {
                 while ($tRow = $tagRes->fetch_assoc()) {
                     $aid = (int) $tRow['article_id'];
                     $tName = trim((string) $tRow['name']);
-                    if ($tName !== '') {
-                        $articleTagsMap[$aid][] = $tName;
-                        $allTags[$tName] = true;
+                    $tKey = sjLower($tName);
+                    if ($tKey !== '') {
+                        $knownKeys = array_column($articleTagsMap[$aid] ?? [], 'key');
+                        if (!in_array($tKey, $knownKeys, true)) {
+                            $articleTagsMap[$aid][] = ['key' => $tKey, 'name' => $tName];
+                        }
+                        if (!isset($allTags[$tKey])) {
+                            $allTags[$tKey] = $tName;
+                        }
                     }
                 }
             }
+            ksort($allTags, SORT_NATURAL | SORT_FLAG_CASE);
         }
     }
 } catch (Throwable $e) {
@@ -67,27 +95,45 @@ try {
 $galleryItems = [];
 try {
     if (sjTableExists($conn, 'gallery')) {
-        $galWhere = sjColumnExists($conn, 'gallery', 'deleted_at') ? 'WHERE deleted_at IS NULL' : '';
-        $galRes = $conn->query("SELECT * FROM gallery {$galWhere} ORDER BY id DESC");
+        $galConditions = [];
+        if (sjColumnExists($conn, 'gallery', 'deleted_at')) {
+            $galConditions[] = 'deleted_at IS NULL';
+        }
+        $galWhere = $galConditions !== [] ? 'WHERE ' . implode(' AND ', $galConditions) : '';
+        $galOrder = sjColumnExists($conn, 'gallery', 'created_at')
+            ? 'ORDER BY created_at DESC, id DESC'
+            : 'ORDER BY id DESC';
+        $galRes = $conn->query("SELECT * FROM gallery {$galWhere} {$galOrder}");
         if ($galRes instanceof mysqli_result) {
             while ($gRow = $galRes->fetch_assoc()) {
-                $file = trim((string) ($gRow['gambar'] ?? ''));
-                if ($file !== '') {
-                    $path = file_exists('assets/images/' . $file) ? 'assets/images/' . $file : 'img/' . $file;
-                    $galleryItems[] = [
-                        'src'     => $path,
-                        'caption' => trim((string) ($gRow['alt_text'] ?? $gRow['deskripsi'] ?? $gRow['judul'] ?? 'Dokumentasi Galeri')),
-                        'alt'     => trim((string) ($gRow['alt_text'] ?? $gRow['judul'] ?? 'Foto galeri Smart Journal')),
-                    ];
+                $file = basename(str_replace('\\', '/', trim((string) ($gRow['gambar'] ?? ''))));
+                if ($file === '' || $file === '.') {
+                    continue;
                 }
+                $path = '';
+                if (is_file('assets/images/' . $file)) {
+                    $path = 'assets/images/' . $file;
+                } elseif (is_file('img/' . $file)) {
+                    $path = 'img/' . $file;
+                }
+                if ($path === '') {
+                    continue;
+                }
+                $judulGal = trim((string) ($gRow['judul'] ?? ''));
+                $altGal = trim((string) ($gRow['alt_text'] ?? ''));
+                $galleryItems[] = [
+                    'src'     => $path,
+                    'caption' => $judulGal !== '' ? $judulGal : ($altGal !== '' ? $altGal : 'Dokumentasi Galeri'),
+                    'alt'     => $altGal !== '' ? $altGal : ($judulGal !== '' ? $judulGal : 'Foto galeri Smart Journal'),
+                ];
             }
         }
     }
 } catch (Throwable $e) {
-    // Galeri kosong ditampilkan sebagai empty state bersih.
+    // Biarkan galeri kosong bila datanya tidak dapat dibaca, agar tidak menampilkan arsip yang menyesatkan.
 }
 
-// Kalender mood bulan berjalan berdasarkan data artikel nyata.
+// Kalender mood mengikuti bulan/tahun pilihan (default: bulan berjalan) dari data artikel nyata.
 $bulanNama = [
     1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
     5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
@@ -96,31 +142,58 @@ $bulanNama = [
 $nowMonth = (int) date('n');
 $nowYear  = (int) date('Y');
 $todayDay = (int) date('j');
-$daysInMonth = (int) date('t', mktime(0, 0, 0, $nowMonth, 1, $nowYear));
-$firstWeekday = (int) date('w', mktime(0, 0, 0, $nowMonth, 1, $nowYear)); // 0=Min..6=Sab
 
+$reqMonth = isset($_GET['month']) && is_numeric($_GET['month']) ? (int) $_GET['month'] : $nowMonth;
+$reqYear  = isset($_GET['year']) && is_numeric($_GET['year']) ? (int) $_GET['year'] : $nowYear;
+$viewMonth = max(1, min(12, $reqMonth));
+$viewYear  = max(2000, min(2100, $reqYear));
+$viewLabel = $bulanNama[$viewMonth] . ' ' . $viewYear;
+
+$daysInMonth = (int) date('t', mktime(0, 0, 0, $viewMonth, 1, $viewYear));
+$firstWeekday = (int) date('w', mktime(0, 0, 0, $viewMonth, 1, $viewYear)); // 0=Min..6=Sab
+
+$prevMonth = $viewMonth === 1 ? 12 : $viewMonth - 1;
+$prevYear  = $viewMonth === 1 ? $viewYear - 1 : $viewYear;
+$nextMonth = $viewMonth === 12 ? 1 : $viewMonth + 1;
+$nextYear  = $viewMonth === 12 ? $viewYear + 1 : $viewYear;
+$calendarUrl = static fn(int $m, int $y): string => 'index.php?month=' . $m . '&year=' . $y . '#mood';
+
+$articleYears = [];
 $moodByDay = [];
 $monthCount = 0;
+$monthAnalyzed = 0;
 $moodCounts = ['positif' => 0, 'netral' => 0, 'negatif' => 0];
 
 foreach ($articles as $art) {
     $ts = strtotime((string) ($art['tanggal'] ?? ''));
-    if ($ts !== false && (int) date('n', $ts) === $nowMonth && (int) date('Y', $ts) === $nowYear) {
-        $monthCount++;
-        $dayNum = (int) date('j', $ts);
-        $moodVal = strtolower(trim((string) ($art['mood'] ?? '')));
-        if (!in_array($moodVal, ['positif', 'netral', 'negatif'], true)) {
-            $moodVal = 'netral';
-        }
+    if ($ts === false) {
+        continue;
+    }
+    $articleYears[] = (int) date('Y', $ts);
+    if ((int) date('n', $ts) !== $viewMonth || (int) date('Y', $ts) !== $viewYear) {
+        continue;
+    }
+    $monthCount++;
+    $dayNum = (int) date('j', $ts);
+    $moodVal = sjLower(trim((string) ($art['mood'] ?? '')));
+    $moodVal = in_array($moodVal, ['positif', 'netral', 'negatif'], true) ? $moodVal : null;
+    if ($moodVal !== null) {
+        $monthAnalyzed++;
         $moodCounts[$moodVal]++;
-        if (!isset($moodByDay[$dayNum])) {
-            $moodByDay[$dayNum] = [
-                'mood'  => $moodVal,
-                'judul' => (string) ($art['judul'] ?? ''),
-            ];
-        }
+    }
+    $dayInfo = [
+        'mood'      => $moodVal,
+        'mood_word' => trim((string) ($art['mood_word'] ?? '')),
+        'judul'     => trim((string) ($art['judul'] ?? 'Jurnal harian')),
+    ];
+    // Bila beberapa artikel jatuh pada hari yang sama, prioritaskan yang sudah punya analisis mood.
+    if (!isset($moodByDay[$dayNum]) || ($moodByDay[$dayNum]['mood'] === null && $moodVal !== null)) {
+        $moodByDay[$dayNum] = $dayInfo;
     }
 }
+
+$yearMin = max(2000, min(array_merge([$nowYear - 2, $viewYear - 2], $articleYears)));
+$yearMax = min(2100, max(array_merge([$nowYear + 1, $viewYear + 1], $articleYears)));
 
 // Roadmap pengerjaan tim per milestone (M1-M3).
 $roadmapMilestones = [
@@ -335,8 +408,8 @@ $teamMembers = [
                 <?php if ($allTags !== []): ?>
                     <div class="d-flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter artikel berdasarkan tag">
                         <button type="button" class="sj-chip active" data-tag-filter="all" aria-pressed="true">Semua</button>
-                        <?php foreach (array_keys($allTags) as $tagName): ?>
-                            <button type="button" class="sj-chip" data-tag-filter="<?= sjEscape(strtolower($tagName)) ?>" aria-pressed="false">
+                        <?php foreach ($allTags as $tagKey => $tagName): ?>
+                            <button type="button" class="sj-chip" data-tag-filter="<?= sjEscape($tagKey) ?>" aria-pressed="false">
                                 <?= sjEscape($tagName) ?>
                             </button>
                         <?php endforeach; ?>
@@ -371,28 +444,28 @@ $teamMembers = [
                             $tanggalLabel = $ts !== false
                                 ? date('j', $ts) . ' ' . $bulanNama[(int) date('n', $ts)] . ' ' . date('Y', $ts)
                                 : $tanggalRaw;
-                            $mood = strtolower(trim((string) ($row['mood'] ?? '')));
+                            $mood = sjLower(trim((string) ($row['mood'] ?? '')));
                             $moodWord = trim((string) ($row['mood_word'] ?? ''));
-                            $moodLabel = '';
-                            if ($mood === 'positif') {
-                                $moodLabel = 'Positif' . ($moodWord !== '' ? ', ' . $moodWord : '');
-                            } elseif ($mood === 'netral') {
-                                $moodLabel = 'Netral' . ($moodWord !== '' ? ', ' . $moodWord : '');
-                            } elseif ($mood === 'negatif') {
-                                $moodLabel = 'Negatif' . ($moodWord !== '' ? ', ' . $moodWord : '');
-                            }
-                            $gambar = trim((string) ($row['gambar'] ?? ''));
+                            $moodBase = in_array($mood, ['positif', 'netral', 'negatif'], true) ? ucfirst($mood) : '';
+                            $moodLabel = $moodBase !== '' && $moodWord !== ''
+                                ? $moodBase . ', ' . $moodWord
+                                : ($moodBase !== '' ? $moodBase : $moodWord);
+                            $gambar = basename(str_replace('\\', '/', trim((string) ($row['gambar'] ?? ''))));
                             $imgPath = '';
-                            if ($gambar !== '') {
-                                if (file_exists('assets/images/' . $gambar)) {
+                            if ($gambar !== '' && $gambar !== '.') {
+                                if (is_file('assets/images/' . $gambar)) {
                                     $imgPath = 'assets/images/' . $gambar;
-                                } elseif (file_exists('img/' . $gambar)) {
+                                } elseif (is_file('img/' . $gambar)) {
                                     $imgPath = 'img/' . $gambar;
                                 }
                             }
                             $rowTags = $articleTagsMap[$aid] ?? [];
-                            $rowTagsAttr = strtolower(implode(',', $rowTags));
-                            $searchHaystack = strtolower($judul . ' ' . $isi . ' ' . implode(' ', $rowTags));
+                            $rowTagKeys = array_column($rowTags, 'key');
+                            $rowTagNames = array_column($rowTags, 'name');
+                            $rowTagsAttr = implode(',', array_unique($rowTagKeys));
+                            $searchHaystack = sjLower(
+                                $judul . ' ' . $isi . ' ' . $summary . ' ' . $moodLabel . ' ' . implode(' ', $rowTagNames)
+                            );
                             $mediaBg = $fallbackBgs[$idx % count($fallbackBgs)];
                         ?>
                             <div class="col sj-article-col" data-tags="<?= sjEscape($rowTagsAttr) ?>" data-search="<?= sjEscape($searchHaystack) ?>">
@@ -416,8 +489,8 @@ $teamMembers = [
                                         </div>
                                         <h3 class="sj-article-title"><?= sjEscape($judul) ?></h3>
                                         <p class="sj-article-excerpt"><?= sjEscape($excerpt) ?></p>
-                                        <?php if ($rowTags !== []): ?>
-                                            <div class="sj-article-tags"><?= sjEscape(implode(' · ', $rowTags)) ?></div>
+                                        <?php if ($rowTagNames !== []): ?>
+                                            <div class="sj-article-tags"><?= sjEscape(implode(' · ', $rowTagNames)) ?></div>
                                         <?php endif; ?>
                                         <button
                                             type="button"
@@ -428,7 +501,7 @@ $teamMembers = [
                                             data-date="<?= sjEscape($tanggalLabel) ?>"
                                             data-author="<?= sjEscape((string) ($row['username'] ?? 'Admin')) ?>"
                                             data-mood="<?= sjEscape($moodLabel) ?>"
-                                            data-tags="<?= sjEscape(implode(', ', $rowTags)) ?>"
+                                            data-tags="<?= sjEscape(implode(', ', $rowTagNames)) ?>"
                                             data-img="<?= sjEscape($imgPath) ?>"
                                             data-body="<?= sjEscape($isi) ?>"
                                         >
@@ -454,9 +527,40 @@ $teamMembers = [
             <div class="container">
                 <div class="row align-items-center g-5">
                     <div class="col-12 col-lg-6">
-                        <h2 class="sj-section-title mb-4">Mood <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?></h2>
+                        <div class="sj-mood-nav">
+                            <a class="sj-mood-nav-btn" href="<?= sjEscape($calendarUrl($prevMonth, $prevYear)) ?>" aria-label="Bulan sebelumnya">
+                                <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                            </a>
+                            <div class="sj-mood-nav-title">
+                                <h2 class="sj-section-title mb-0">Mood <?= sjEscape($viewLabel) ?></h2>
+                                <?php if ($viewMonth !== $nowMonth || $viewYear !== $nowYear): ?>
+                                    <a class="sj-mood-today-link" href="<?= sjEscape($calendarUrl($nowMonth, $nowYear)) ?>">Kembali ke bulan ini</a>
+                                <?php else: ?>
+                                    <span class="sj-mood-today-hint">Bulan berjalan</span>
+                                <?php endif; ?>
+                            </div>
+                            <a class="sj-mood-nav-btn" href="<?= sjEscape($calendarUrl($nextMonth, $nextYear)) ?>" aria-label="Bulan berikutnya">
+                                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
 
-                        <div class="sj-mood-grid" role="grid" aria-label="Kalender mood bulan <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?>">
+                        <form class="sj-mood-jump" method="get" action="index.php#mood" aria-label="Pilih bulan dan tahun kalender mood">
+                            <label for="moodMonthSelect" class="visually-hidden">Bulan kalender</label>
+                            <select id="moodMonthSelect" name="month" class="sj-mood-select">
+                                <?php foreach ($bulanNama as $mNum => $mName): ?>
+                                    <option value="<?= $mNum ?>"<?= $mNum === $viewMonth ? ' selected' : '' ?>><?= sjEscape($mName) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <label for="moodYearSelect" class="visually-hidden">Tahun kalender</label>
+                            <select id="moodYearSelect" name="year" class="sj-mood-select">
+                                <?php foreach (range($yearMin, $yearMax) as $y): ?>
+                                    <option value="<?= $y ?>"<?= $y === $viewYear ? ' selected' : '' ?>><?= $y ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button type="submit" class="sj-mood-jump-btn">Lihat</button>
+                        </form>
+
+                        <div class="sj-mood-grid" role="grid" aria-label="Kalender mood bulan <?= sjEscape($viewLabel) ?>">
                             <?php foreach (['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as $wd): ?>
                                 <div class="sj-mood-weekday" role="columnheader"><?= $wd ?></div>
                             <?php endforeach; ?>
@@ -468,12 +572,20 @@ $teamMembers = [
                             <?php for ($d = 1; $d <= $daysInMonth; $d++):
                                 $dayInfo = $moodByDay[$d] ?? null;
                                 $dayClass = 'sj-mood-day';
-                                $dayTitle = "Tanggal {$d} {$bulanNama[$nowMonth]}: belum ada catatan";
+                                $dayTitle = "Tanggal {$d} {$viewLabel}: hari tanpa jurnal";
                                 if ($dayInfo !== null) {
-                                    $dayClass .= ' is-' . $dayInfo['mood'];
-                                    $dayTitle = "Tanggal {$d} {$bulanNama[$nowMonth]} ({$dayInfo['mood']}): " . $dayInfo['judul'];
+                                    if ($dayInfo['mood'] !== null) {
+                                        $dayClass .= ' is-' . $dayInfo['mood'];
+                                        $moodText = ucfirst($dayInfo['mood']);
+                                        if ($dayInfo['mood_word'] !== '') {
+                                            $moodText .= ', ' . $dayInfo['mood_word'];
+                                        }
+                                        $dayTitle = "Tanggal {$d} {$viewLabel} ({$moodText}): " . $dayInfo['judul'];
+                                    } else {
+                                        $dayTitle = "Tanggal {$d} {$viewLabel}: " . $dayInfo['judul'] . ' (belum ada analisis mood)';
+                                    }
                                 }
-                                if ($d === $todayDay) {
+                                if ($viewMonth === $nowMonth && $viewYear === $nowYear && $d === $todayDay) {
                                     $dayClass .= ' is-today';
                                 }
                             ?>
@@ -487,25 +599,32 @@ $teamMembers = [
                             <span><span class="sj-legend-swatch" style="background-color: var(--sj-ochre);" aria-hidden="true"></span>Positif</span>
                             <span><span class="sj-legend-swatch" style="background-color: var(--sj-mint);" aria-hidden="true"></span>Netral</span>
                             <span><span class="sj-legend-swatch" style="background-color: var(--sj-coral);" aria-hidden="true"></span>Negatif</span>
+                            <span><span class="sj-legend-swatch" style="background-color: var(--sj-bg-forest-cell);" aria-hidden="true"></span>Tanpa jurnal</span>
                         </div>
                     </div>
 
                     <div class="col-12 col-lg-6">
                         <div class="sj-reflection-card">
                             <h3>Refleksi Bulanan</h3>
-                            <?php if ($monthCount > 0): ?>
+                            <?php if ($monthAnalyzed > 0): ?>
                                 <p class="sj-reflection-text">
-                                    <?= sjEscape($bulanNama[$nowMonth]) ?> memiliki <?= $monthCount ?> jurnal tercatat:
+                                    <?= sjEscape($viewLabel) ?> memiliki <?= $monthCount ?> jurnal tercatat
+                                    (<?= $monthAnalyzed ?> dengan analisis mood):
                                     <?= $moodCounts['positif'] ?> positif,
                                     <?= $moodCounts['netral'] ?> netral, dan
                                     <?= $moodCounts['negatif'] ?> negatif.
                                 </p>
-                                <p class="sj-reflection-foot">Dihitung langsung dari catatan jurnal bulan <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?>.</p>
+                                <p class="sj-reflection-foot">Dihitung langsung dari catatan jurnal bulan <?= sjEscape($viewLabel) ?>.</p>
+                            <?php elseif ($monthCount > 0): ?>
+                                <p class="sj-reflection-text">
+                                    <?= sjEscape($viewLabel) ?> memiliki <?= $monthCount ?> jurnal tercatat, namun belum ada yang dianalisis mood-nya. Setelah analisis AI atau input manual mood dilakukan di halaman admin, pola mood akan terisi otomatis di kalender ini.
+                                </p>
+                                <p class="sj-reflection-foot">Status data: menunggu analisis mood untuk bulan ini.</p>
                             <?php else: ?>
                                 <p class="sj-reflection-text">
-                                    Belum ada jurnal yang tersimpan pada <?= sjEscape($bulanNama[$nowMonth] . ' ' . $nowYear) ?>. Setelah tulisan ditambahkan di halaman admin, pola mood bulanan akan terisi otomatis di kalender ini.
+                                    Belum ada jurnal yang tersimpan pada <?= sjEscape($viewLabel) ?>. Setelah tulisan ditambahkan di halaman admin, pola mood bulanan akan terisi otomatis di kalender ini.
                                 </p>
-                                <p class="sj-reflection-foot">Status data: menunggu artikel bulan berjalan.</p>
+                                <p class="sj-reflection-foot">Status data: belum ada artikel pada bulan yang dipilih.</p>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -529,11 +648,12 @@ $teamMembers = [
                 </div>
 
                 <?php if ($galleryItems === []): ?>
-                    <div class="sj-state-box">
+                    <div class="sj-state-box" role="status">
                         <h3 class="h5 fw-bold mb-2">Belum ada foto galeri</h3>
-                        <p class="sj-section-lead mx-auto mb-0">
+                        <p class="sj-section-lead mx-auto mb-4">
                             Dokumentasi galeri akan tampil otomatis setelah foto ditambahkan melalui halaman admin.
                         </p>
+                        <a href="login.php" class="sj-btn sj-btn-accent">Kelola galeri</a>
                     </div>
                 <?php else:
                     $totalGal = count($galleryItems);
@@ -898,7 +1018,9 @@ $teamMembers = [
                 var q = filterInput ? filterInput.value.trim().toLowerCase() : '';
                 var visible = 0;
                 articleCols.forEach(function (col) {
-                    var tags = (col.getAttribute('data-tags') || '').split(',');
+                    var tags = (col.getAttribute('data-tags') || '').split(',').map(function (t) {
+                        return t.trim().toLowerCase();
+                    });
                     var text = col.getAttribute('data-search') || '';
                     var matchTag = activeTag === 'all' || tags.indexOf(activeTag) !== -1;
                     var matchText = q === '' || text.indexOf(q) !== -1;
@@ -916,7 +1038,7 @@ $teamMembers = [
             }
             tagButtons.forEach(function (btn) {
                 btn.addEventListener('click', function () {
-                    activeTag = btn.getAttribute('data-tag-filter') || 'all';
+                    activeTag = (btn.getAttribute('data-tag-filter') || 'all').trim().toLowerCase();
                     tagButtons.forEach(function (b) {
                         var isActive = b === btn;
                         b.classList.toggle('active', isActive);
