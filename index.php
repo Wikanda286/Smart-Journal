@@ -167,7 +167,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16262',
         'peran'           => 'PM, QA, dan Dokumentasi',
         'inisial'         => 'MW',
-        'foto'            => '',
+        'foto'            => 'assets/images/banner.jpg',
         'tanggung_jawab'  => 'Pengelolaan jadwal dan repo, review integrasi, pengujian (termasuk uji tanpa AI), database.sql, INSTALL.md, dokumentasi teknis, user guide, dan slide',
     ],
     [
@@ -183,7 +183,7 @@ $teamMembers = [
         'nim'             => 'A11.2025.16285',
         'peran'           => 'Backend Aplikasi',
         'inisial'         => 'NB',
-        'foto'            => 'assets/.jpg',
+        'foto'            => 'assets/images/nadine.jpeg',
         'tanggung_jawab'  => 'koneksi.php, login.php (password_verify()), dashboard.php, CRUD article & gallery, article_search.php, upload_foto.php, audit columns & soft delete (WHERE deleted_at IS NULL), prepared statement',
     ],
     [
