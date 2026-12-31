@@ -329,12 +329,10 @@ if (!isset($_SESSION['username'], $conn)) {
 <?php
 include_once "upload_foto.php";
 
-// Tampilkan alert lalu kembali ke halaman artikel
-function selesai_artikel($pesan)
+// Simpan notifikasi ke sesi lalu kembali ke halaman artikel (Post-Redirect-Get)
+function selesai_artikel(string $pesan, string $tipe = 'success'): void
 {
-    $pesan = json_encode($pesan, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
-    echo "<script>alert($pesan); document.location='admin.php?page=article';</script>";
-    exit;
+    selesai_admin('article', $pesan, $tipe);
 }
 
 // Hapus file gambar lama ketika diganti (tidak dipakai saat soft delete)
@@ -361,7 +359,7 @@ if (isset($_POST['simpan'])) {
     $gambar_lama = '';
 
     if ($judul == '' || $isi == '') {
-        selesai_artikel('Judul dan isi tidak boleh kosong');
+        selesai_artikel('Judul dan isi tidak boleh kosong', 'danger');
     }
 
     // Nama gambar lama dibaca dari database, bukan dari isian form
@@ -373,7 +371,7 @@ if (isset($_POST['simpan'])) {
         $stmt->close();
 
         if (!$lama) {
-            selesai_artikel('Artikel tidak ditemukan');
+            selesai_artikel('Artikel tidak ditemukan', 'danger');
         }
         $gambar_lama = (string) $lama['gambar'];
         $gambar = $gambar_lama;
@@ -383,7 +381,7 @@ if (isset($_POST['simpan'])) {
     if ($ada_upload) {
         $cek_upload = upload_foto($_FILES['gambar']);
         if (!$cek_upload['status']) {
-            selesai_artikel($cek_upload['message']);
+            selesai_artikel($cek_upload['message'], 'danger');
         }
         $gambar = $cek_upload['message'];
     }
@@ -405,7 +403,7 @@ if (isset($_POST['simpan'])) {
         if ($ada_upload) {
             hapus_file_gambar($gambar);
         }
-        selesai_artikel('Simpan data gagal');
+        selesai_artikel('Simpan data gagal', 'danger');
     }
 
     if ($ada_upload && $gambar_lama != '') {
@@ -425,6 +423,6 @@ if (isset($_POST['hapus'])) {
     $terhapus = $stmt->affected_rows > 0;
     $stmt->close();
 
-    selesai_artikel($terhapus ? 'Hapus data sukses' : 'Hapus data gagal');
+    selesai_artikel($terhapus ? 'Hapus data sukses' : 'Hapus data gagal', $terhapus ? 'success' : 'danger');
 }
 ?>
