@@ -540,7 +540,7 @@ $teamMembers = [
         <!-- Mood Calendar Band (Deep Forest) -->
         <section id="mood" class="sj-band-forest sj-section">
             <div class="container">
-                <div class="row align-items-center g-5">
+                <div class="row align-items-center g-4 g-lg-5">
                     <div class="col-12 col-lg-6">
                         <div class="sj-mood-nav">
                             <a class="sj-mood-nav-btn" href="<?= sjEscape($calendarUrl($prevMonth, $prevYear)) ?>" aria-label="Bulan sebelumnya">
