@@ -59,7 +59,7 @@ $hariIniLabel = date('j') . ' ' . $bulanNama[(int) date('n')] . ' ' . date('Y');
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Masuk | Daily Journal</title>
+    <title>Masuk | Smart Journal</title>
     <link rel="icon" href="assets/images/logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -85,7 +85,7 @@ $hariIniLabel = date('j') . ' ' . $bulanNama[(int) date('n')] . ' ' . date('Y');
             <div class="d-flex align-items-center justify-content-between gap-2">
                 <a class="sj-brand text-white" href="index.php">
                     <img src="assets/images/logo.png" alt="" width="32" height="32" class="sj-brand-logo" aria-hidden="true">
-                    <span>Daily Journal</span>
+                    <span>Smart Journal</span>
                 </a>
                 <span class="small fw-semibold" style="color: #cde0d4;"><?= htmlspecialchars($hariIniLabel, ENT_QUOTES, 'UTF-8') ?></span>
             </div>
@@ -100,7 +100,7 @@ $hariIniLabel = date('j') . ' ' . $bulanNama[(int) date('n')] . ' ' . date('Y');
                     </div>
                     <div class="col-12 col-sm-5 col-lg-12 col-xl-5 d-none d-sm-block">
                         <div class="sj-login-arch mx-auto">
-                            <img src="assets/images/banner.jpg" width="1000" height="1500" fetchpriority="high" alt="Ilustrasi suasana menulis jurnal harian">
+                            <img src="assets/images/banner.jpg" width="1000" height="1200" fetchpriority="high" alt="Ilustrasi 4 maskot Tim Smart Journal">
                         </div>
                     </div>
                 </div>
@@ -176,7 +176,7 @@ $hariIniLabel = date('j') . ' ' . $bulanNama[(int) date('n')] . ' ' . date('Y');
             </div>
 
             <div class="text-center text-lg-start">
-                <p class="mb-0 small" style="color: var(--sj-ink-muted);">&copy; 2026 Daily Journal. ituan ❤️</p>
+                <p class="mb-0 small" style="color: var(--sj-ink-muted);">&copy; 2026 - 2027 bolo labubu</p>
             </div>
         </main>
     </div>

@@ -1277,6 +1277,7 @@ textarea:disabled,
 /* Team Profile Carousel */
 .sj-profile-carousel {
   position: relative;
+  padding-inline: 4.5rem;
 }
 
 .sj-team-avatar {
@@ -1359,22 +1360,26 @@ textarea:disabled,
 .sj-profile-carousel .carousel-control-prev,
 .sj-profile-carousel .carousel-control-next {
   width: 44px;
+  bottom: 2.6rem;
 }
 
 .sj-profile-carousel .carousel-control-prev {
-  left: -0.75rem;
+  left: 0;
 }
 
 .sj-profile-carousel .carousel-control-next {
-  right: -0.75rem;
+  right: 0;
 }
 
 @media (max-width: 991.98px) {
-  .sj-profile-carousel .carousel-control-prev {
-    left: 0;
+  .sj-profile-carousel {
+    padding-inline: 3.5rem;
   }
-  .sj-profile-carousel .carousel-control-next {
-    right: 0;
+}
+
+@media (max-width: 575.98px) {
+  .sj-profile-carousel {
+    padding-inline: 3rem;
   }
 }
 

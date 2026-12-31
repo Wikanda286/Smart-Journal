@@ -195,77 +195,92 @@ foreach ($articles as $art) {
 $yearMin = max(2000, min(array_merge([$nowYear - 2, $viewYear - 2], $articleYears)));
 $yearMax = min(2100, max(array_merge([$nowYear + 1, $viewYear + 1], $articleYears)));
 
-// Roadmap pengerjaan tim per milestone (M1-M3).
-$roadmapMilestones = [
+$scheduleDays = [
     [
-        'kode'  => 'M1',
-        'judul' => 'Fondasi Aplikasi & UI Publik',
+        'hari'  => 'Senin',
+        'rest'  => false,
         'items' => [
-            ['topik' => 'Database & Autentikasi', 'detail' => 'Koneksi mysqli terpusat, skema InnoDB, login password_verify()'],
-            ['topik' => 'CRUD & Soft Delete', 'detail' => 'Artikel dan galeri, upload gambar, prepared statement, audit trail'],
-            ['topik' => 'Tampilan Forest/Sage', 'detail' => 'Bootstrap lokal, mode terang/gelap, halaman publik & admin'],
+            ['matkul' => 'Logika Informatika', 'detail' => '07.00 - 09.30 | Ruang H.3.8'],
+            ['matkul' => 'Probabilitas dan Statistik', 'detail' => '09.30 - 12.00 | Ruang H.4.1'],
+            ['matkul' => 'Basis Data', 'detail' => '16.20 - 18.00 | Ruang H.4.9'],
         ],
     ],
     [
-        'kode'  => 'M2',
-        'judul' => 'Integrasi AI End-to-End & Frontend Publik',
+        'hari'  => 'Selasa',
+        'rest'  => false,
         'items' => [
-            ['topik' => 'Endpoint AI & Gemini', 'detail' => 'services/ai_service.php, api/analyze_article.php, validasi JSON & ai_logs'],
-            ['topik' => 'Fallback Manual', 'detail' => 'Input tag dan mood manual saat API gagal atau dinonaktifkan'],
-            ['topik' => 'Pengalaman Publik', 'detail' => 'Filter tag, kalender mood, galeri dinamis, identitas tim & privasi'],
+            ['matkul' => 'Pemrograman Berbasis Web', 'detail' => '14.10 - 15.50 | Ruang H.7.1'],
         ],
     ],
     [
-        'kode'  => 'M3',
-        'judul' => 'Pengujian, Dokumentasi & Deploy',
+        'hari'  => 'Rabu',
+        'rest'  => false,
         'items' => [
-            ['topik' => 'Pengujian End-to-End', 'detail' => 'Skenario normal & tanpa AI, uji CRUD, responsif, bebas error console'],
-            ['topik' => 'Dokumentasi Proyek', 'detail' => 'database.sql, INSTALL.md, README.md, user guide & slide presentasi'],
-            ['topik' => 'Publikasi', 'detail' => 'Deploy hosting dengan konfigurasi lokal aman & uji URL publik'],
+            ['matkul' => 'Rekayasa Perangkat Lunak', 'detail' => '09.30 - 12.00 | Ruang H.5.10'],
+            ['matkul' => 'Kriptografi', 'detail' => '12.30 - 15.00 | Kulino'],
         ],
     ],
-];
-
-$workflowSteps = [
-    ['judul' => 'Tulis & Kelola', 'detail' => 'Admin mencatat jurnal harian dan mengunggah foto galeri dengan soft delete.'],
-    ['judul' => 'Analisis AI', 'detail' => 'Tag topik, mood, dan mood_word disimpan sekali per artikel; fallback manual tersedia.'],
-    ['judul' => 'Jelajahi Publik', 'detail' => 'Pengunjung membaca artikel, memfilter tag, melihat kalender mood dan galeri.'],
+    [
+        'hari'  => 'Kamis',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Basis Data', 'detail' => '08.40 - 10.20 | Ruang H.7.1'],
+            ['matkul' => 'Sistem Operasi', 'detail' => '12.30 - 15.00 | Ruang H.3.1'],
+        ],
+    ],
+    [
+        'hari'  => 'Jumat',
+        'rest'  => false,
+        'items' => [
+            ['matkul' => 'Penambangan Data', 'detail' => '09.30 - 12.00 | Kulino'],
+        ],
+    ],
+    [
+        'hari'  => 'Sabtu',
+        'rest'  => true,
+        'items' => [
+            ['matkul' => 'Tidak Ada Jadwal', 'detail' => 'Refreshing dan mabar'],
+        ],
+    ],
+    [
+        'hari'  => 'Minggu',
+        'rest'  => true,
+        'items' => [
+            ['matkul' => 'Tidak Ada Jadwal', 'detail' => 'Tidur dan beristirahat'],
+        ],
+    ],
 ];
 
 // Data anggota tim mengikuti README.md (tanpa email atau nomor kontak pribadi).
 // 'foto': isi nama file gambar di assets/images/ untuk memakai foto; kosongkan untuk avatar inisial.
 $teamMembers = [
     [
-        'nama'            => 'Muhamad Wikanda Mulyono',
-        'nim'             => 'A11.2025.16262',
-        'peran'           => 'PM, QA, dan Dokumentasi',
-        'inisial'         => 'MW',
-        'foto'            => 'assets/images/banner.jpg',
-        'tanggung_jawab'  => 'Pengelolaan jadwal dan repo, review integrasi, pengujian (termasuk uji tanpa AI), database.sql, INSTALL.md, dokumentasi teknis, user guide, dan slide',
+        'nama'    => 'Muhamad Wikanda Mulyono',
+        'nim'     => 'A11.2025.16262',
+        'peran'   => 'PM, QA, dan Dokumentasi',
+        'inisial' => 'MW',
+        'foto'    => 'assets/images/wikanda.jpg',
     ],
     [
-        'nama'            => 'Andhika Hisyam Muhammad Rafi',
-        'nim'             => 'A11.2025.16251',
-        'peran'           => 'Backend AI',
-        'inisial'         => 'AR',
-        'foto'            => 'assets/images/dika.jpg',
-        'tanggung_jawab'  => 'services/ai_service.php, api/analyze_article.php, integrasi Gemini API (gemini-3.5-flash-lite), prompt & JSON mode, validasi respons, penanganan error (503/429/timeout), fallback, simpan tag & mood, pencatatan ai_logs',
+        'nama'    => 'Andhika Hisyam Muhammad Rafi',
+        'nim'     => 'A11.2025.16251',
+        'peran'   => 'Backend AI',
+        'inisial' => 'AR',
+        'foto'    => 'assets/images/dika.jpg',
     ],
     [
-        'nama'            => 'Nadine Berliana Haty Imany',
-        'nim'             => 'A11.2025.16285',
-        'peran'           => 'Backend Aplikasi',
-        'inisial'         => 'NB',
-        'foto'            => 'assets/images/nadine.jpeg',
-        'tanggung_jawab'  => 'koneksi.php, login.php (password_verify()), dashboard.php, CRUD article & gallery, article_search.php, upload_foto.php, audit columns & soft delete (WHERE deleted_at IS NULL), prepared statement',
+        'nama'    => 'Nadine Berliana Haty Imany',
+        'nim'     => 'A11.2025.16285',
+        'peran'   => 'Backend Aplikasi',
+        'inisial' => 'NB',
+        'foto'    => 'assets/images/nadine.jpeg',
     ],
     [
-        'nama'            => 'Naylla Aura Prastica',
-        'nim'             => 'A11.2025.16286',
-        'peran'           => 'Frontend',
-        'inisial'         => 'NA',
-        'foto'            => 'assets/images/naylla.JPEG',
-        'tanggung_jawab'  => 'index.php (tampilan tag, filter tag publik, kalender mood bulanan, galeri dinamis), tombol Analisis AI & form input manual fallback di article.php, interaksi AJAX (jquery-3.7.1.min.js lokal), escape output HTML (htmlspecialchars())',
+        'nama'    => 'Naylla Aura Prastica',
+        'nim'     => 'A11.2025.16286',
+        'peran'   => 'Frontend',
+        'inisial' => 'NA',
+        'foto'    => 'assets/images/naylla.JPEG',
     ],
 ];
 ?>
@@ -329,7 +344,7 @@ $teamMembers = [
                             <a class="nav-link sj-nav-link" href="#gallery">Gallery</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link sj-nav-link" href="#schedule">Roadmap</a>
+                            <a class="nav-link sj-nav-link" href="#schedule">Schedule</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link sj-nav-link" href="#profile">Tim</a>
@@ -381,7 +396,7 @@ $teamMembers = [
 
                     <div class="col-12 col-lg-5">
                         <div class="sj-arch-frame">
-                            <img src="assets/images/banner.jpg" width="1000" height="1500" fetchpriority="high" alt="Foto sampul harian Smart Journal">
+                            <img src="assets/images/banner.jpg" width="1000" height="1200" fetchpriority="high" alt="Ilustrasi 4 maskot Tim Smart Journal">
                         </div>
                     </div>
                 </div>
@@ -733,33 +748,55 @@ $teamMembers = [
             </div>
         </section>
 
-        <!-- Roadmap Band (Sage - Jadwal Pengerjaan Tim) -->
+        <!-- Schedule Band (Sage - Balanced Editorial Timetable) -->
         <section id="schedule" class="sj-band-sage sj-section">
             <div class="container">
-                <div class="mb-4">
-                    <h2 class="sj-section-title">Roadmap Tim</h2>
-                    <p class="sj-section-lead mb-0">Tahapan pengerjaan Smart Journal per milestone, dari fondasi aplikasi hingga publikasi.</p>
+                <div class="d-flex flex-column flex-lg-row align-items-lg-end justify-content-between gap-3 mb-4">
+                    <div>
+                        <h2 class="sj-section-title">Schedule</h2>
+                        <p class="sj-section-lead mb-0">Jadwal perkuliahan mingguan S1 Teknik Informatika, disusun ringkas per hari tanpa kolom kosong.</p>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter jadwal berdasarkan hari">
+                        <button type="button" class="sj-chip active" data-day-filter="all" aria-pressed="true">Semua Hari</button>
+                        <?php foreach ($scheduleDays as $day):
+                            if ($day['rest']) continue;
+                        ?>
+                            <button type="button" class="sj-chip" data-day-filter="<?= sjEscape(strtolower($day['hari'])) ?>" aria-pressed="false">
+                                <?= sjEscape($day['hari']) ?>
+                            </button>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
+
+                <?php
+                $weekdayIndex = (int) date('N'); // 1=Senin .. 7=Minggu
+                $todaySchedule = $scheduleDays[$weekdayIndex - 1] ?? $scheduleDays[0];
+                $weekendDays = array_values(array_filter($scheduleDays, static fn ($d) => $d['rest']));
+                ?>
 
                 <div class="row g-4 align-items-start">
                     <div class="col-12 col-lg-8">
                         <div class="sj-timetable-list">
-                            <?php foreach ($roadmapMilestones as $milestone): ?>
-                                <article class="sj-day-row">
+                            <?php foreach ($scheduleDays as $idx => $day):
+                                if ($day['rest']) continue;
+                                $isToday = ($idx + 1) === $weekdayIndex;
+                            ?>
+                                <article class="sj-day-row<?= $isToday ? ' is-today-row' : '' ?>" data-day-row="<?= sjEscape(strtolower($day['hari'])) ?>">
                                     <div class="sj-day-badge">
-                                        <span class="sj-day-name"><?= sjEscape($milestone['kode']) ?></span>
-                                        <span class="sj-day-count"><?= count($milestone['items']) ?> fokus utama</span>
+                                        <span class="sj-day-name"><?= sjEscape($day['hari']) ?></span>
+                                        <span class="sj-day-count"><?= count($day['items']) ?> mata kuliah</span>
+                                        <?php if ($isToday): ?>
+                                            <span class="sj-today-pill">Hari ini</span>
+                                        <?php endif; ?>
                                     </div>
-                                    <div>
-                                        <h3 class="h5 fw-bold mb-3"><?= sjEscape($milestone['judul']) ?></h3>
-                                        <div class="sj-class-grid">
-                                            <?php foreach ($milestone['items'] as $entry): ?>
-                                                <div class="sj-class-chip">
-                                                    <div class="sj-schedule-course"><?= sjEscape($entry['topik']) ?></div>
-                                                    <div class="sj-schedule-time"><?= sjEscape($entry['detail']) ?></div>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
+                                    <div class="sj-class-grid">
+                                        <?php foreach ($day['items'] as $entry): ?>
+                                            <div class="sj-class-chip">
+                                                <div class="sj-schedule-course"><?= sjEscape($entry['matkul']) ?></div>
+                                                <div class="sj-schedule-time"><?= sjEscape($entry['detail']) ?></div>
+                                            </div>
+                                        <?php endforeach; ?>
                                     </div>
                                 </article>
                             <?php endforeach; ?>
@@ -768,28 +805,30 @@ $teamMembers = [
 
                     <div class="col-12 col-lg-4 d-flex flex-column gap-4">
                         <div class="sj-today-card">
-                            <p class="small fw-semibold text-uppercase mb-1" style="color: var(--sj-ochre); letter-spacing: 0.05em;">Ringkasan Cara Kerja</p>
-                            <h3>Smart Journal</h3>
-                            <p class="small mb-3" style="color: #d5e6db;">Alur singkat dari penulisan jurnal hingga tampilan publik.</p>
+                            <p class="small fw-semibold text-uppercase mb-1" style="color: var(--sj-ochre); letter-spacing: 0.05em;">Sorotan Hari Ini</p>
+                            <h3><?= sjEscape($todaySchedule['hari']) ?></h3>
+                            <p class="small mb-3" style="color: #d5e6db;">
+                                <?= $todaySchedule['rest'] ? 'Tidak ada perkuliahan terjadwal hari ini.' : count($todaySchedule['items']) . ' mata kuliah aktif hari ini.' ?>
+                            </p>
                             <div class="d-flex flex-column gap-2">
-                                <?php foreach ($workflowSteps as $step): ?>
+                                <?php foreach ($todaySchedule['items'] as $tEntry): ?>
                                     <div class="sj-today-slot">
-                                        <div class="fw-bold text-white"><?= sjEscape($step['judul']) ?></div>
-                                        <div class="small" style="color: #cde0d4;"><?= sjEscape($step['detail']) ?></div>
+                                        <div class="fw-bold text-white"><?= sjEscape($tEntry['matkul']) ?></div>
+                                        <div class="small" style="color: #cde0d4;"><?= sjEscape($tEntry['detail']) ?></div>
                                     </div>
                                 <?php endforeach; ?>
                             </div>
                         </div>
 
                         <div class="sj-weekend-card">
-                            <h3>Komitmen Tim</h3>
+                            <h3>Akhir Pekan</h3>
                             <div class="d-flex flex-column gap-2">
-                                <div class="small" style="color: #2c3e35;">
-                                    Repositori publik ini tidak memuat data kontak pribadi, email kampus, maupun foto pribadi anggota.
-                                </div>
-                                <div class="small" style="color: #2c3e35;">
-                                    Kredensial database dan API key hanya disimpan pada <strong>config/config.local.php</strong> yang diabaikan Git.
-                                </div>
+                                <?php foreach ($weekendDays as $wDay): ?>
+                                    <div>
+                                        <div class="fw-bold"><?= sjEscape($wDay['hari']) ?></div>
+                                        <div class="small" style="color: #2c3e35;"><?= sjEscape($wDay['items'][0]['detail']) ?></div>
+                                    </div>
+                                <?php endforeach; ?>
                             </div>
                         </div>
                     </div>
@@ -847,9 +886,6 @@ $teamMembers = [
 
                                                 <dt>Peran</dt>
                                                 <dd><?= sjEscape($member['peran']) ?></dd>
-
-                                                <dt>Tanggung Jawab</dt>
-                                                <dd class="fw-normal"><?= sjEscape($member['tanggung_jawab']) ?></dd>
                                             </dl>
                                         </div>
                                     </div>
@@ -893,7 +929,7 @@ $teamMembers = [
                         <span>Repositori Kelompok</span>
                     </a>
                 </div>
-                <p class="mb-0 small">Tim Smart Journal - UDINUS &copy; 2026</p>
+                <p class="mb-0 small">&copy; 2026 - 2027 bolo labubu</p>
             </div>
         </div>
     </footer>
@@ -1200,6 +1236,24 @@ $teamMembers = [
                     if (document.activeElement && modalEl.contains(document.activeElement)) {
                         document.activeElement.blur();
                     }
+                });
+            });
+
+            // Filter Jadwal per Hari
+            var dayChips = Array.prototype.slice.call(document.querySelectorAll('[data-day-filter]'));
+            var dayRows = Array.prototype.slice.call(document.querySelectorAll('[data-day-row]'));
+            dayChips.forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    var targetDay = chip.getAttribute('data-day-filter') || 'all';
+                    dayChips.forEach(function (c) {
+                        var active = c === chip;
+                        c.classList.toggle('active', active);
+                        c.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    });
+                    dayRows.forEach(function (row) {
+                        var show = targetDay === 'all' || row.getAttribute('data-day-row') === targetDay;
+                        row.classList.toggle('d-none', !show);
+                    });
                 });
             });
 

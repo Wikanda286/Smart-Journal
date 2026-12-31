@@ -143,7 +143,7 @@ $flashAttr = $flashMessage !== ''
                     <span>Repositori Kelompok</span>
                 </a>
             </div>
-            <p class="mb-0 small">Tim Smart Journal - UDINUS &copy; 2026</p>
+            <p class="mb-0 small">&copy; 2026 - 2027 bolo labubu</p>
         </div>
     </footer>
 
