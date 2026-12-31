@@ -17,8 +17,6 @@ Smart Journal adalah pengembangan dari aplikasi *Web Daily Journal* berbasis PHP
 | Panduan Instalasi | [INSTALL.md](INSTALL.md) |
 | Dokumentasi Teknis | [docs/DOKUMENTASI_TEKNIS.md](docs/DOKUMENTASI_TEKNIS.md) |
 | User Guide | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
-| Slide Presentasi | [docs/Presentasi_Smart_Journal.pptx](docs/Presentasi_Smart_Journal.pptx) |
-| Skenario Demo & Q&A | [docs/SKENARIO_DEMO_5_MENIT.md](docs/SKENARIO_DEMO_5_MENIT.md) |
 | Akun Demo Penguji | Username: `demo` / Password: `demo123` |
 
 ---
@@ -84,9 +82,7 @@ Smart Journal adalah pengembangan dari aplikasi *Web Daily Journal* berbasis PHP
 ├── docs/
 │   ├── images/                         # 11 screenshot URL publik untuk User Guide
 │   ├── DOKUMENTASI_TEKNIS.md           # Arsitektur, alur AI, ERD, keamanan, dan fallback
-│   ├── USER_GUIDE.md                   # Panduan penggunaan aplikasi dan fitur AI bergambar
-│   ├── Presentasi_Smart_Journal.pptx   # Slide presentasi UAS (10 slide)
-│   └── SKENARIO_DEMO_5_MENIT.md        # Skenario demo 5 menit, Q&A, dan lampiran KULINO
+│   └── USER_GUIDE.md                   # Panduan penggunaan aplikasi dan fitur AI bergambar
 ├── services/
 │   ├── .htaccess              # Blokir akses langsung dari browser (403)
 │   └── ai_service.php         # Logika pemanggilan Gemini API, prompt, validasi JSON

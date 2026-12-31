@@ -4,6 +4,12 @@ config/config.local.php
 .env.*
 test_curl.php
 
+# Bahan presentasi & catatan internal tim (tidak masuk repo Git)
+docs/Presentasi_Smart_Journal.pptx
+docs/SKENARIO_DEMO_5_MENIT.md
+*.pptx
+*.mp4
+
 # File log & sementara
 *.log
 error_log
